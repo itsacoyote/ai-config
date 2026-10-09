@@ -120,7 +120,7 @@ fork PR's `pr <n> --no-review` launch with the same caution as running any of it
 warning `clwt` prints at launch is the signal.
 
 Tab completion autoloads in bash but not in zsh. If a zsh developer reports that `clwt <Tab>`
-does nothing, the fix is two lines in their `~/.zshrc` (see the README) — `~/.zshrc` is
+does nothing, the fix is two lines in their `~/.zshrc` (see `docs/clwt.md` in the ai-config repo) — `~/.zshrc` is
 theirs to edit, so hand them the snippet rather than editing it.
 
 ## What to recommend, when
