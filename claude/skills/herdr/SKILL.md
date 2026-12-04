@@ -1,6 +1,6 @@
 ---
 name: herdr
-description: Use when changing or inspecting the Herdr desktop app (`herdr-app`, files in `~/.config/herdr-app/`) — its theme, layout, keys, mods, or settings — or acting on its running window.
+description: Use when changing or inspecting the Herdr desktop app (`herdr-app`, files in `~/.config/herdr-app/`) — its theme, layout, keys, mods, or settings — or acting on its running window. Not for `herdr`, the older terminal multiplexer.
 ---
 
 # herdr
