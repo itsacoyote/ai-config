@@ -55,7 +55,7 @@ Gap grading:
 
 Mapping from QA outcome to `Result`:
 
-- Approved (e2e green or absent-and-noted, coverage adequate, no gaps): `✅ Pass`.
+- Approved (e2e green, absent-and-noted, or not run because CI ran the suites, coverage adequate, no gaps): `✅ Pass`.
 - Gaps: each gap is a finding. `🔴 Changes needed` if any gap is MEDIUM or higher. LOW-only gaps stay findings under `✅ Pass`.
 - Blocked (e2e not green after 3 attempts, or a required runtime is missing): `⛔ Could not review`, with the reason in the `Result` parenthetical and the per-attempt e2e log as an extra. A red e2e is `STATUS: BLOCKED`. A missing runtime or spec is `STATUS: NEEDS_CONTEXT`.
 
