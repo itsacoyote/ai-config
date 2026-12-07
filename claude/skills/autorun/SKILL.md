@@ -135,7 +135,7 @@ always-run `validate` pass at the end. Only `bd close` a task once its review pa
 
 ## Review cadence
 
-Hybrid by default, overridable at launch. Five reviewers, five triggers — each independent:
+Hybrid by default, overridable at launch. Four reviewers, four triggers — each independent:
 
 - **`ponytail-review` (default, every non-trivial task):** a per-task pass for bugs, risk,
   missing tests, and code to cut. Runs on every task that touches more than a trivial config
