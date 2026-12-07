@@ -1,7 +1,7 @@
 # Review Agent Contract
 
-Shared baseline that all six review agents (`security-scan`, `senior-review`,
-`efficiency-review`, `qa-review`, `design-review`, `plan-review`) adhere to. Each agent's
+Shared baseline that all seven review agents (`security-scan`, `senior-review`,
+`efficiency-review`, `ponytail-review`, `qa-review`, `design-review`, `plan-review`) adhere to. Each agent's
 file cites this reference and then states its own deviations inline — don't duplicate here
 what's stated there.
 
