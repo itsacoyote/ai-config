@@ -119,6 +119,13 @@ which runs code. Two passes are **mandatory**; you choose the rest by what the P
      never dressed up as "works".
    - **`senior-review` — usually.** Engineering quality (completeness, correctness, YAGNI).
      **Tell it to SKIP its own security pass** — `pr-security` owns that.
+   - **`ponytail-review` — usually.** Bugs, risk, load, missing tests, speed, and code to cut;
+     it reads callers beyond the diff. Dispatch it in its **PR mode** (see
+     [the agent](../../agents/ponytail-review.md)): hand it a `PR mode: <n>` line, the `pr-context`
+     brief, and the context-file path when there is one. **Tell it to SKIP security** —
+     `pr-security` owns that. Its `Verdict:` and approval lines are never posted. If the agent can't be
+     dispatched, skip the pass and name it as a setup defect in the severity-table header —
+     never review inline.
    - **`pr-tests` — when the PR changes behavior or adds logic.** Test-quality: is the changed
      behavior actually covered.
    - **`design-review` — only when the PR touches frontend** (`.tsx/.jsx/.vue/.svelte`, CSS/
@@ -133,14 +140,19 @@ as **severity / file:line / what / why / suggested comment text**.
 
 ### 3. Compile → severity table
 
-De-duplicate across passes (security and senior often land on the same line) and order into one
-list using **CRITICAL / HIGH / MEDIUM / LOW / INFO**. Fold the QA verdict in as its own
+De-duplicate across passes (security and senior often land on the same line; ponytail and
+senior often do too — merge only findings that describe the same problem, as in
+[validate Round 1](../validate/SKILL.md#round-1--senior-code-review-and-ponytail-review)) and
+order into one list using **CRITICAL / HIGH / MEDIUM / LOW / INFO**. Fold the QA verdict in as its own
 top-line result. Present it to the developer as a **table** for review — this is the surface
 they pick from:
 
 | Sev | Finding | Location | Pass | Fix |
 |-----|---------|----------|------|-----|
 | 🔴 CRITICAL | one-line summary | `file:line` | security | one-line fix |
+
+For `ponytail-review` rows, show the finding's four parts (what this is / problem / fix / if we
+skip it) under the row; the posted comment still uses [Comment style](#comment-style).
 
 Add a short **"already raised / cleared — not re-posting"** note for anything the existing
 discussion settled, so the developer sees it was considered. An HTML artifact grouped the same
@@ -302,6 +314,7 @@ Hard constraints, not guidance.
 
 - [`validate`](../validate/SKILL.md) — the review gate for **your own** pre-ship code.
 - [`qa-review`](../qa-review/SKILL.md) — the verification methodology the QA pass runs.
+- [`ponytail-review`](../ponytail-review/SKILL.md) — the method behind the ponytail pass.
 - [`security-scan`](../security-scan/SKILL.md) / [`writing-tests`](../writing-tests/SKILL.md) /
   [`design-review`](../design-review/SKILL.md) — the methods the security / test / frontend
   passes wrap.

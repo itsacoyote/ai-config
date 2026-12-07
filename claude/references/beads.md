@@ -2,8 +2,8 @@
 
 Single source of truth for how the workflow skills (`define`, `research`,
 `planning-and-task-breakdown`, `plan-review`, `incremental-implementation`, `efficiency-review`,
-`senior-review`, `security-scan`, `design-review`, `qa-review`, `validate`, `document`, `standup`,
-`coordinator`)
+`ponytail-review`, `senior-review`, `security-scan`, `design-review`, `qa-review`, `validate`,
+`document`, `standup`, `coordinator`)
 use **beads** as the project's task tracker and system of record. Beads is a **hard requirement**
 for the workflow — skills point here instead of restating the model, and when the beads model
 changes, this file is the only edit.
@@ -102,7 +102,7 @@ labels ad hoc:
 |---|---|---|---|
 | `security-sensitive` | a plan task touching auth, payments, crypto, input handling, or access control | **Plan** | `validate`'s security backstop; `autorun`'s per-task `security-scan` trigger |
 | `risk:review-per-task` | a plan task needing per-task senior review (high blast radius) | **Plan** | `autorun`'s review cadence — **absence means `end-of-run`** (no `risk:end-of-run` label is written) |
-| `finding:<lens>` — `senior`, `security`, `qa`, `design`, `efficiency`, `plan` | an unresolved review-finding issue | the review skills / their spawner at **Validate** and the plan gate | `validate` close-out, `standup`, humans sweeping open findings (`--label-pattern 'finding:*'`) |
+| `finding:<lens>` — `senior`, `ponytail`, `security`, `qa`, `design`, `efficiency`, `plan` | an unresolved review-finding issue | the review skills / their spawner at **Validate** and the plan gate | `validate` close-out, `standup`, humans sweeping open findings (`--label-pattern 'finding:*'`) |
 | `gap` | an actionable reuse-gap child issue | **Research** | **Plan**, when turning gaps into tasks |
 | `wayfinder:map` / `wayfinder:<type>` | a wayfinder map epic / its tickets | `wayfinder` | `wayfinder` (map discovery, ticket typing) |
 
@@ -186,10 +186,10 @@ Hard-won details when an agent (not a human) runs `bd`:
   the tasks / file map and re-reviews); a fundamentally wrong approach sends the work back to
   Define.
 - **Implement** → `bd ready` to find the next task, `bd update <id> --claim` before
-  starting it, `bd close <id>` once its commit lands. `efficiency-review` findings during
+  starting it, `bd close <id>` once its commit lands. `ponytail-review` findings during
   implementation are addressed in-flight; no separate beads issues are created for them.
 - **Validate** → file an issue per unresolved finding from the reviewers
-  (`senior-review`, `security-scan`, `design-review` on frontend changes, `qa-review`),
+  (`senior-review`, `ponytail-review`, `security-scan`, `design-review` on frontend changes, `qa-review`),
   labelled `finding:<lens>` per the [labels registry](#labels-the-workflow-taxonomy);
   close them as fixes land. The validation summary goes on the epic.
 - **Document** → file issues for any documentation deliberately deferred; otherwise
