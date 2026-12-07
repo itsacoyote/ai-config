@@ -61,10 +61,10 @@ Cut anything beyond what's required: unused params/options/config, abstraction l
 
 ## Verdict
 
-Output follows [`review-findings-format.md`](../../references/review-findings-format.md). Order findings correctness → completeness → design → everything else. A `Fix:` is exactly what to change, not a suggestion.
+Output follows [`review-findings-format.md`](../../references/review-findings-format.md). Most severe first. Break ties by correctness → completeness → design → everything else. A `Fix:` is exactly what to change, not a suggestion.
 
 File an issue per unresolved finding linked to the feature epic/task, labelled `finding:senior` (see the labels registry in [`claude/references/beads.md`](../../references/beads.md)).
 
 ## Non-negotiables
 
-Do not approve code with correctness bugs or unjustified plan violations. Do not approve tests that assert on mocks instead of real behavior. Everything else is judgment — make the call without hedging. Use the fixed severity vocabulary; don't invent labels.
+Do not return `Pass` for code with correctness bugs or unjustified plan violations, or for tests that assert on mocks instead of real behavior. Everything else is judgment — make the call without hedging. Use the fixed severity vocabulary; don't invent labels.

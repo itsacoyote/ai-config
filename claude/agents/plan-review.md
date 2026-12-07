@@ -31,7 +31,7 @@ Follow the `plan-review` skill end to end — its seven named areas (approach so
 
 Read the format file the caller passed (else `~/.claude/references/review-findings-format.md`) before writing output. Return the layout in [`../references/review-findings-format.md`](../references/review-findings-format.md).
 
-Add one extra line directly above the closing block: `Re-Define: yes (finding N)` or `Re-Define: no`. The route back differs:
+Add one extra line directly above the closing block: `Re-Define: yes (finding N)` or `Re-Define: no`. Finding N must be CRITICAL, HIGH, or MEDIUM, so it is listed under `Blocking`. A `Pass` result writes `Re-Define: no`; a `Could not review` result omits the line. The route back differs:
 
 - **Wrong approach → back to Define.** The *approach itself* is wrong: the plan faithfully implements a flawed premise that revising the plan can't fix. Write `Re-Define: yes (finding N)`. This forces `Result: 🔴 Changes needed`. It tells the orchestrator to stop for the human instead of running the in-plan revise-and-re-review loop.
 - **In-plan fix.** The approach is sound but the plan has gaps (a missing task, a leaky interface, wrong sequencing). Write `Re-Define: no`. The plan is revised and re-reviewed.

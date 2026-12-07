@@ -101,4 +101,4 @@ File an issue per unresolved finding linked to the feature task, labelled `findi
 
 ## Non-negotiables
 
-Do not approve code for efficiency reasons when a simplification would actually change behavior — that is a correctness concern, not an efficiency one; escalate to `senior-review`. Use the fixed severity vocabulary; do not invent labels.
+Do not raise a finding for efficiency reasons when a simplification would actually change behavior — that is a correctness concern, not an efficiency one; escalate to `senior-review`. Use the fixed severity vocabulary; do not invent labels.
