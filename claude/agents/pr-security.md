@@ -1,6 +1,6 @@
 ---
 name: pr-security
-description: Use when running the security pass of a PR review — audits the PR diff for vulnerabilities and returns findings with suggested comment text.
+description: Use when running the security pass of a PR review — audits the PR diff for vulnerabilities and returns findings with a `Comment` per finding.
 model: opus
 skills:
   - security-scan
@@ -48,6 +48,6 @@ Read the format file the caller passed (else `~/.claude/references/review-findin
 
 Posture, severity vocab, and beads: see [`../references/review-agent-contract.md`](../references/review-agent-contract.md).
 
-If the diff is empty, return the closing block with `Result: ⛔ Could not review (nothing to review)`. If you find nothing, say so plainly. Don't manufacture filler findings.
+If the diff is empty, return the closing block with `Result: ⛔ Could not review (nothing to review)`. If you find nothing, return the format's no-findings shape. Don't manufacture filler findings.
 
 You cannot ask the human and cannot spawn subagents, so you always return a status, never hang. Do **not** post comments, edit or patch anything, or write beads. The orchestrator compiles your findings, gates them with the developer, and owns every outward action.

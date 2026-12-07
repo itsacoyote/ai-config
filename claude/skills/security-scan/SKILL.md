@@ -148,7 +148,7 @@ For every CRITICAL and HIGH finding, generate a concrete patch:
 - Explain what changed and why
 - Preserve the original code style, variable names, and structure
 
-Treat every CRITICAL and HIGH finding as a blocker: apply the fix (or get it applied) before the change ships, then re-scan to confirm it's resolved.
+Treat every blocking finding (CRITICAL, HIGH, MEDIUM, per the format) as a blocker: apply the fix (or get it applied) before the change ships, then re-scan to confirm it's resolved.
 
 ## Severity Guide
 

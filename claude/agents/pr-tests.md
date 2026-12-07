@@ -1,6 +1,6 @@
 ---
 name: pr-tests
-description: Use when running the test-quality pass of a PR review — reads the PR diff and reports whether the changed behavior is meaningfully covered, with suggested comment text.
+description: Use when running the test-quality pass of a PR review — reads the PR diff and reports whether the changed behavior is meaningfully covered, with a `Comment` per finding.
 model: opus
 skills:
   - writing-tests
@@ -67,6 +67,6 @@ Read the format file the caller passed (else `~/.claude/references/review-findin
 
 Posture, severity vocab, and beads: see [`../references/review-agent-contract.md`](../references/review-agent-contract.md).
 
-If the diff is empty, return the closing block with `Result: ⛔ Could not review (nothing to review)`. If it is docs-only or you find nothing, say so plainly. Don't manufacture filler findings.
+If the diff is empty, return the closing block with `Result: ⛔ Could not review (nothing to review)`. Docs-only: `Result: ✅ Pass`, with the reason in `Not checked`. If you find nothing, return the format's no-findings shape. Don't manufacture filler findings.
 
 You cannot ask the human and cannot spawn subagents, so you always return a status, never hang. Do **not** post comments, run or edit tests, or write beads. The orchestrator compiles your findings, gates them with the developer, and owns every outward action.
