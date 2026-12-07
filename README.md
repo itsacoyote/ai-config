@@ -5,7 +5,8 @@ A portable library of [Claude Code](https://docs.claude.com/en/docs/claude-code)
 It runs **manual by default** — you drive each step — with an optional **supervised orchestrator** (`autorun`) that runs the post-Define steps for you, implementing one task at a time in fresh subagents while keeping permissions on and stopping at a ready-for-review PR. There's deliberately no *unattended* runner yet — the human stays in the loop at two gates (Define and the PR) and approves actions as they happen.
 
 Run `link.sh` once and every project on the machine gets the workflow; after that,
-`git pull` is the update (see [Installing the library](#installing-the-library)).
+`git pull` is the update, plus `link.sh` again when a pull adds a new skill, agent, or other
+top-level entry (see [Installing the library](#installing-the-library)).
 
 ---
 
@@ -378,7 +379,8 @@ own default.rules; it never touches config.toml or the user's other rules. See
 The library is consumed **globally** — one set of links serves every project on the
 machine, for all three harnesses. There is no per-project copy, and no reinstall step:
 after the first run, `git pull` on `main` is the update
-([ADR 0013](docs/decisions/0013-link-config-library.md)).
+([ADR 0013](docs/decisions/0013-link-config-library.md)). Links are per entry, so a pull that
+adds a new top-level entry (a skill, an agent, a rule) needs `link.sh` run again to link it.
 
 ```sh
 bash link.sh --dry-run   # print the full plan, including every deletion; write nothing

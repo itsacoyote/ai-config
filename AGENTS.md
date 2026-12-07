@@ -167,7 +167,8 @@ harness homes; inside the managed directories it deletes everything it did not l
 short allowlist of harness-owned entries ([ADR 0013](docs/decisions/0013-link-config-library.md)).
 Agents never run it: the harness homes are human-owned, and on this maintainer's machines a
 settings-level deny enforces it. It never touches settings files, `config.toml`, or auth files.
-`git pull` on `main` is the update. What each tree *is*:
+`git pull` on `main` is the update; a pull that adds a new top-level entry needs `link.sh` again,
+because links are per entry. What each tree *is*:
 
 - **`claude/` is consumed globally.** Its six content dirs, `CLAUDE.md`, and
   `statusline-command.sh` are linked into `~/.claude`, where every Claude session on the
