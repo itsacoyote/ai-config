@@ -6,13 +6,6 @@ review results to the developer shows it. Agents and skills link here; they do n
 Severity words are defined in [`review-agent-contract.md`](review-agent-contract.md). Status
 values are defined in [`subagent-status-protocol.md`](subagent-status-protocol.md).
 
-## How agents get this file
-
-- Every orchestrator passes this file's absolute path in each review dispatch. A skill
-  resolves it as `${CLAUDE_SKILL_DIR}/../../references/review-findings-format.md`.
-- An agent with no path passed reads `~/.claude/references/review-findings-format.md`.
-- An agent reads this file before it writes output.
-
 ## Findings
 
 Findings are a numbered list. Most severe first.
@@ -44,6 +37,9 @@ Optional: one summary sentence above the findings.
 An agent may add its own extra lines between the findings and the closing block. Extras never
 replace a field.
 
+No findings: the optional summary sentence, then the closing block with `Result: ✅ Pass`,
+`Blocking: none`, and `Not blocking: none`.
+
 ## Location
 
 - Use one repo-relative `path:line` at the PR head or working tree.
@@ -58,7 +54,8 @@ replace a field.
 ## Identity
 
 A finding's identity across rounds is its location plus the first sentence of `What`. Use it
-for overrules and carry-over. Do not use the number: numbers restart each round.
+for overrules and carry-over. Do not use the number: numbers restart each round. If a fix
+moved the line, match on the same file and the same first sentence.
 
 ## Closing block
 
@@ -66,8 +63,8 @@ Every review output ends with this block. Fields in this order:
 
 ```
 Result: ✅ Pass | 🔴 Changes needed | ⛔ Could not review (reason)
-Blocking: <finding numbers with severity> | none
-Not blocking: <finding numbers with severity> | none
+Blocking: #<number> <SEVERITY>, ... | none
+Not blocking: #<number> <SEVERITY>, ... | none
 Not checked: <what was not checked> | nothing
 STATUS: <status from the protocol>
 ```
@@ -78,8 +75,15 @@ Rules:
 - Findings decide `Pass` or `Changes needed`. If the Result line disagrees, the findings win.
 - `Could not review` always stands. Findings never turn it into `Pass`.
 - A gate passes only on `Result: ✅ Pass`.
-- `Pass` and `Changes needed` pair with `STATUS: DONE` or `STATUS: DONE_WITH_CONCERNS`.
-  `Could not review` pairs with `STATUS: NEEDS_CONTEXT` or `STATUS: BLOCKED`.
+- `STATUS:` is the last line. Nothing follows it.
+- Choose the status:
+  - `DONE`: `Pass` or `Changes needed`, with no other concern.
+  - `DONE_WITH_CONCERNS`: `Pass` or `Changes needed`, plus a concern that is not a finding
+    (for example a risk outside the diff). Say the concern in `Not checked`.
+  - `NEEDS_CONTEXT`: `Could not review`, and the caller can supply what is missing (for
+    example the spec or the diff scope).
+  - `BLOCKED`: `Could not review`, and a re-dispatch will not help (for example an empty diff
+    or a tool denial).
 - No closing block means `Could not review`. Re-spawn the agent once.
 - An empty diff is `Could not review` with the reason "nothing to review".
 - If the lens does not apply (for example no frontend files) or there is no behavior to
@@ -106,6 +110,14 @@ CI belongs to the PR owner. A reviewer may read CI status to avoid re-running te
 - Not allowed: "test X fails in CI". This is a CI finding.
 - Allowed: "branch Y has no test". This is a coverage finding.
 
+## How agents get this file
+
+- Every orchestrator passes this file's absolute path in each review dispatch. A skill
+  resolves it as `${CLAUDE_SKILL_DIR}/../../references/review-findings-format.md`. The passed
+  path comes first.
+- An agent with no path passed reads `~/.claude/references/review-findings-format.md`.
+- An agent reads this file before it writes output.
+
 ## Bead titles
 
 A bead filed from a finding uses the severity word only, with no emoji.
@@ -118,7 +130,7 @@ Reviewed the retry change in the upload client.
 1. 🟠 HIGH · src/upload/client.ts:88
 What: The retry loop has no delay, so it re-sends at once after each failure.
 Impact: A provider outage turns into a burst of requests from every client.
-Fix: Wait with a growing delay with a maximum before each retry.
+Fix: Before each retry, wait longer each time, up to a maximum.
 
 2. 🟡 MEDIUM · src/upload/client.ts:112
 What: A failed upload with status 413 is retried, though a retry cannot succeed.
@@ -131,8 +143,8 @@ Impact: A wider public surface than needed.
 Fix: Remove the `export`.
 
 Result: 🔴 Changes needed
-Blocking: 1 HIGH, 2 MEDIUM
-Not blocking: 3 LOW
+Blocking: #1 HIGH, #2 MEDIUM
+Not blocking: #3 LOW
 Not checked: behavior against the real provider
 STATUS: DONE
 ```
@@ -143,6 +155,18 @@ PR review: the same finding with a `Comment`.
 1. 🟠 HIGH · src/upload/client.ts:88
 What: The retry loop has no delay, so it re-sends at once after each failure.
 Impact: A provider outage turns into a burst of requests from every client.
-Fix: Wait with a growing delay with a maximum before each retry.
-Comment: This retries with no delay. During an outage every client re-sends at once. Add a growing wait with a maximum.
+Fix: Before each retry, wait longer each time, up to a maximum.
+Comment: This retries with no delay. During an outage every client re-sends at once. Wait longer before each retry, up to a maximum.
+```
+
+No findings:
+
+```
+Reviewed the config loader change.
+
+Result: ✅ Pass
+Blocking: none
+Not blocking: none
+Not checked: nothing
+STATUS: DONE
 ```

@@ -9,7 +9,8 @@ happens next.
 
 This is the protocol for *work* subagents. Reviewer subagents return the shared format in
 [`review-findings-format.md`](review-findings-format.md); the `STATUS:` line that ends it is
-this protocol.
+this protocol. The Return shape below does not apply to them: a reviewer puts its reason in
+`Result:`, and `STATUS:` is its last line, with no `Summary:` or `Reason:` after it.
 
 ## The statuses
 
