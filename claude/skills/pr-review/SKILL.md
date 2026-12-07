@@ -121,9 +121,9 @@ which runs code. Two passes are **mandatory**; you choose the rest by what the P
      **Tell it to SKIP its own security pass** — `pr-security` owns that.
    - **`ponytail-review` — usually.** Bugs, risk, load, missing tests, speed, and code to cut;
      it reads callers beyond the diff. Dispatch it in its **PR mode** (see
-     [the agent](../../agents/ponytail-review.md)): hand it the PR number, the `pr-context`
+     [the agent](../../agents/ponytail-review.md)): hand it a `PR mode: <n>` line, the `pr-context`
      brief, and the context-file path when there is one. **Tell it to SKIP security** —
-     `pr-security` owns that. Its `Verdict:` line is never posted. If the agent can't be
+     `pr-security` owns that. Its `Verdict:` and approval lines are never posted. If the agent can't be
      dispatched, skip the pass and name it as a setup defect in the severity-table header —
      never review inline.
    - **`pr-tests` — when the PR changes behavior or adds logic.** Test-quality: is the changed
