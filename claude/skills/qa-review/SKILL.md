@@ -26,7 +26,7 @@ If an end-to-end suite exists, run it first. Detect the command by precedence �
 - **Command found but the runtime/app isn't available** (missing binary, no dev server, missing env): finish the rest of the review, then return `Result: ⛔ Could not review (e2e runtime missing: <what>)`. Don't silently pass.
 - **Suite runs and fails:** diagnose, decide whether the bug is in production code or the test, fix it (never weaken assertions, never skip/quarantine), commit (`fix(...)` or `test(...)`), and re-run — up to 3 attempts, then stop and report.
 
-Graceful degradation is first-class: early/manual projects often have no e2e yet, and that must not block the review.
+Graceful degradation is first-class: early/manual projects often have no e2e yet, and a missing e2e suite must not block the review.
 
 ## Coverage audit
 
@@ -61,7 +61,7 @@ Mapping from QA outcome to `Result`:
 
 Extra lines above the closing block (both always):
 
-- `E2E: green | absent (noted) | red after N attempts`. The result describes the state after any e2e fix commit.
+- `E2E: green | absent (noted) | red after N attempts | not run (<why>)`. Use `not run` for a missing runtime, and in a `pr-review` pass where CI ran the suites. The result describes the state after any e2e fix commit.
 - `QA: works | broken | not exercised`. A broken feature is at least HIGH.
 
 No behavior to test: `✅ Pass`, with the reason in `Not checked`. This early exit prints no `E2E:` or `QA:` line.
