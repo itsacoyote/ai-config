@@ -1,12 +1,12 @@
 ---
 name: efficiency-review
-description: Use when you want a fast, read-only review of ONE task's recently-changed code for YAGNI, simplification, and clarity/naming — but not correctness, security, or test coverage. Scoped to the task diff, not the full branch. Ideal after an implementer agent finishes a single task, before committing or handing off.
+description: Use when you want a fast, read-only review of ONE task's recently-changed code for YAGNI, simplification, and clarity/naming — but not correctness, security, or test coverage. Scoped to the task diff, not the full branch. Not the default per-task check; that is `ponytail-review`.
 allowed-tools: Read Bash(git diff *) Bash(git log *) Bash(git show *) Bash(find *) Bash(grep *)
 ---
 
 # Efficiency Review
 
-A read-only review of one task's changed code for **YAGNI, simplification, and clarity/naming**. This skill does **not** cover correctness, security, or test coverage — those belong to `senior-review`, `security-scan`, and `qa-review` respectively. Its value is speed: it catches over-engineering and naming drift early, before an expensive full review.
+A read-only review of one task's changed code for **YAGNI, simplification, and clarity/naming**. This skill does **not** cover correctness, security, or test coverage — those belong to `senior-review`, `security-scan`, and `qa-review` respectively. It is a narrow simplification pass; the default per-task check is [`ponytail-review`](../ponytail-review/SKILL.md), which also covers bugs, risk, and missing tests.
 
 For the comprehensive engineering quality gate (correctness + coherence + YAGNI + security) see [`senior-review`](../senior-review/SKILL.md). `senior-review` links to the [criteria below](#simplification-and-yagni-criteria) for its YAGNI pass rather than restating them.
 

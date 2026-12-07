@@ -41,7 +41,7 @@ For each slice:
 4. **Commit** -- save your progress with a descriptive message (see `git-workflow-and-versioning` for atomic commit guidance)
 5. **Move to the next slice** — carry forward, don't restart
 
-The loop is **red → green**: a failing test (or a missing capability), then the minimal code that satisfies it. Refactoring is not a stage of the loop — simplification and cleanup belong to review (`efficiency-review` per task, Validate for the branch), not to the implement-test cycle. Don't fold "while I'm here" restructuring into a slice.
+The loop is **red → green**: a failing test (or a missing capability), then the minimal code that satisfies it. Refactoring is not a stage of the loop — simplification and cleanup belong to review (`ponytail-review` per task, Validate for the branch), not to the implement-test cycle. Don't fold "while I'm here" restructuring into a slice.
 
 ## Working from a plan
 
@@ -53,8 +53,10 @@ When a plan exists (from `planning-and-task-breakdown`), implement its tasks in 
 
 ### Review checkpoints (optional)
 
-For any non-trivial task, invoke [`efficiency-review`](../efficiency-review/SKILL.md) as a
-cheap per-chunk pass — it catches YAGNI violations and unnecessary complexity early. For risky
+For any non-trivial task, spawn the `ponytail-review` agent on the task's commit range (per
+[`claude/references/diff-scope.md`](../../references/diff-scope.md)) — it catches bugs, risk,
+missing tests, and code to cut early. If you are the `implementer` subagent, do not run this
+check; the orchestrator spawns `ponytail-review` after you return DONE. For risky
 work (the task carries the `risk:review-per-task` label), also invoke [`senior-review`](../senior-review/SKILL.md) at
 natural checkpoints for engineering quality. For security-sensitive code (auth, payments, input
 handling, crypto, queries), invoke [`security-scan`](../security-scan/SKILL.md) before
@@ -62,9 +64,8 @@ committing that chunk. Fix what they surface, then continue. For small, low-risk
 no security surface, defer all review to the Validate step. This is judgment, not a mandate —
 match it to blast radius.
 
-These are the **canonical skills** you invoke in-session. Under `autorun`, the corresponding
-agents (`efficiency-review`, `senior-review`, `security-scan`) are spawned for you per the
-cadence — the methodology is the same, the mechanism differs.
+`senior-review` and `security-scan` are skills you invoke in-session; `ponytail-review` is an
+agent. Under `autorun`, all three are spawned for you per the cadence.
 
 When the change is complete, hand off to the `validate` skill for the full review gate (see `feature-workflow` for the sequence).
 

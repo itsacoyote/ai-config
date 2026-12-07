@@ -25,7 +25,7 @@ runs them after Define.
 - An **approved spec must be in context** (a beads epic from `define`). If there
   isn't one, stop and point the user at `define` — autorun does not replace gate 1.
 - **Run from the main session.** autorun spawns the `implementer` agent, the `plan-review`
-  agent, and the `senior-review`/`design-review`/`qa-review` agents, plus `efficiency-review`
+  agent, and the `senior-review`/`design-review`/`qa-review` agents, plus `ponytail-review`
   (per non-trivial task) and `security-scan` (per-task on `security-sensitive` tasks) —
   subagents can't spawn subagents.
 - **Two human gates only:** Define (already done) and the **PR review** at the end.
@@ -135,11 +135,13 @@ always-run `validate` pass at the end. Only `bd close` a task once its review pa
 
 ## Review cadence
 
-Hybrid by default, overridable at launch. Four reviewers, four triggers — each independent:
+Hybrid by default, overridable at launch. Five reviewers, five triggers — each independent:
 
-- **`efficiency-review` (default, every non-trivial task):** a cheap per-task pass for YAGNI,
-  simplification, and unnecessary complexity. Runs on every task that touches more than a
-  trivial config change; skipped only for XS/documentation-only tasks.
+- **`ponytail-review` (default, every non-trivial task):** a per-task pass for bugs, risk,
+  missing tests, and code to cut. Runs on every task that touches more than a trivial config
+  change; skipped only for XS/documentation-only tasks. The `ponytail-review` agent must be
+  installed in `~/.claude/agents/`; if it can't be dispatched, **stop and report a setup
+  defect** — never fall back to an inline or `general-purpose` review.
 - **`senior-review` (per-task on `risk:review-per-task` tasks):** triggered by the task's
   `risk:review-per-task` label — set for sensitive or high-blast-radius work (auth, payments,
   migrations, public API, crypto, concurrency). Tasks without the label are not reviewed
@@ -161,10 +163,14 @@ returned DONE_WITH_CONCERNS, or it touched more than its file-map slice).
   *"review every task"*, *"only validate at the end"*, *"review tasks 3 and 7 individually"*.
   The end-of-run `validate` runs regardless.
 - **How a per-task review runs:** reuse the `validate` loop shape on just that task's change —
-  spawn the applicable reviewers (`efficiency-review` always; `senior-review` for risky;
+  spawn the applicable reviewers (`ponytail-review` always; `senior-review` for risky;
   `security-scan` for security-sensitive; `design-review` for frontend-risky tasks that touch
   components/markup/styles), apply fixes, re-review, **bounded to 3 iterations**. Don't
   `bd close` the task until its review passes.
+
+  When more than one reviewer runs on a task, merge their findings using the rules in
+  [validate Round 1](../validate/SKILL.md#round-1--senior-code-review-and-ponytail-review). When `security-scan` also runs on the task, tell
+  `ponytail-review` to skip security.
 
   Each reviewer is dispatched with the **task's pinned commit range** as the diff scope
   (per [`claude/references/diff-scope.md`](../../references/diff-scope.md)): `base` = the
@@ -180,7 +186,7 @@ Each subagent runs on the model best suited to its role, overridable at launch:
 
 - **implementer** → a fast/capable model (the agent defaults to Sonnet).
 - **plan-review** → Opus (its own frontmatter default) — the design gate wants the strong model.
-- **reviewers** (`senior-review` → Opus, `design-review` → Opus, `qa-review` → Sonnet, `efficiency-review` → Sonnet, `security-scan` → Opus) → their own frontmatter defaults.
+- **reviewers** (`senior-review` → Opus, `design-review` → Opus, `qa-review` → Sonnet, `ponytail-review` → Sonnet, `security-scan` → Opus) → their own frontmatter defaults.
 
 Override per spawn with the `Agent` tool's `model` parameter (resolution:
 `CLAUDE_CODE_SUBAGENT_MODEL` env > per-call > agent frontmatter > session model). If the
