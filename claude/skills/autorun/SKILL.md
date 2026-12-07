@@ -168,8 +168,9 @@ returned DONE_WITH_CONCERNS, or it touched more than its file-map slice).
   components/markup/styles), apply fixes, re-review, **bounded to 3 iterations**. Don't
   `bd close` the task until its review passes.
 
-  When more than one reviewer runs on a task, merge their findings using the rules in
-  [validate Round 1](../validate/SKILL.md#round-1--senior-code-review-and-ponytail-review).
+  Apply the merge and overrule rules of
+  [validate Round 1](../validate/SKILL.md#round-1--senior-code-review-and-ponytail-review)
+  to the per-task findings. The overrule rule applies even when `ponytail-review` runs alone.
   When `security-scan` also runs on the task, tell `ponytail-review` to skip security.
 
   Each reviewer is dispatched with the **task's pinned commit range** as the diff scope

@@ -151,6 +151,9 @@ they pick from:
 |-----|---------|----------|------|-----|
 | 🔴 CRITICAL | one-line summary | `file:line` | security | one-line fix |
 
+For `ponytail-review` rows, show the finding's four parts (what this is / problem / fix / if we
+skip it) under the row; the posted comment still uses [Comment style](#comment-style).
+
 Add a short **"already raised / cleared — not re-posting"** note for anything the existing
 discussion settled, so the developer sees it was considered. An HTML artifact grouped the same
 way is optional and fine — but **never post its link to the PR** (it's private; a dead link for

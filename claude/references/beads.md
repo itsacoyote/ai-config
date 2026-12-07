@@ -1,9 +1,9 @@
 # Beads Integration Reference
 
 Single source of truth for how the workflow skills (`define`, `research`,
-`planning-and-task-breakdown`, `plan-review`, `incremental-implementation`, `ponytail-review`,
-`senior-review`, `security-scan`, `design-review`, `qa-review`, `validate`, `document`, `standup`,
-`coordinator`)
+`planning-and-task-breakdown`, `plan-review`, `incremental-implementation`, `efficiency-review`,
+`ponytail-review`, `senior-review`, `security-scan`, `design-review`, `qa-review`, `validate`,
+`document`, `standup`, `coordinator`)
 use **beads** as the project's task tracker and system of record. Beads is a **hard requirement**
 for the workflow — skills point here instead of restating the model, and when the beads model
 changes, this file is the only edit.
