@@ -1,6 +1,6 @@
 ---
 name: efficiency-review
-description: Use when you want a fast, read-only review of ONE task's recently-changed code for YAGNI, simplification, and clarity/naming — but not correctness, security, or test coverage. Scoped to the task diff, not the full branch. Not the default per-task check; that is `ponytail-review`.
+description: Use when you want a fast, read-only review of ONE task's recently-changed code for YAGNI, simplification, and clarity/naming — but not correctness, security, or test coverage. Scoped to the task diff, not the full branch.
 allowed-tools: Read Bash(git diff *) Bash(git log *) Bash(git show *) Bash(find *) Bash(grep *)
 ---
 

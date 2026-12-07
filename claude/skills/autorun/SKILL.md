@@ -169,8 +169,8 @@ returned DONE_WITH_CONCERNS, or it touched more than its file-map slice).
   `bd close` the task until its review passes.
 
   When more than one reviewer runs on a task, merge their findings using the rules in
-  [validate Round 1](../validate/SKILL.md#round-1--senior-code-review-and-ponytail-review). When `security-scan` also runs on the task, tell
-  `ponytail-review` to skip security.
+  [validate Round 1](../validate/SKILL.md#round-1--senior-code-review-and-ponytail-review).
+  When `security-scan` also runs on the task, tell `ponytail-review` to skip security.
 
   Each reviewer is dispatched with the **task's pinned commit range** as the diff scope
   (per [`claude/references/diff-scope.md`](../../references/diff-scope.md)): `base` = the
