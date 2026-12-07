@@ -30,9 +30,11 @@ The plugin also lives in Claude's plugin cache, outside git and outside `link.sh
 
 - Copy upstream `skills/ponytail-review/SKILL.md` into `claude/skills/ponytail-review/`,
   body unchanged, pinned to a recorded upstream commit, with the MIT license and attribution
-  beside it. Only the frontmatter description is rewritten to this repo's "Use when…" form.
+  beside it. Only the frontmatter is rewritten: the description in this repo's "Use when…"
+  form, plus local `allowed-tools` and `license` fields.
 - Wrap it in a thin read-only `ponytail-review` agent.
-- Run it where the workflow already reviews: per task (replacing `efficiency-review`), in
+- Run it where the workflow already reviews: per task (in place of `efficiency-review`, which
+  stays as the home of the simplification criteria `senior-review` links to), in
   `validate` Round 1 in parallel with `senior-review`, and as a pass in `pr-review`. The
   workflow skills stay the orchestrators.
 - Do not install the plugin, its hooks, band, statusline, or the always-on `ponytail`

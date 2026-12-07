@@ -1,7 +1,7 @@
 ---
 name: ponytail-review
 description: Use when a workflow step asks for the ponytail pass on a change — a per-task check, a Validate round, or a PR review pass — that reads callers, not only the diff, and explains each finding in plain English. Not a replacement for /code-review or /review.
-allowed-tools: Read Bash(git diff *) Bash(git log *) Bash(git show *) Bash(git merge-base *) Bash(git symbolic-ref *) Bash(find *) Bash(grep *)
+allowed-tools: Read Bash(git diff *) Bash(git log *) Bash(git show *) Bash(git merge-base *) Bash(git symbolic-ref refs/remotes/origin/HEAD) Glob Grep
 license: MIT — vendored from DietrichGebert/ponytail, see NOTICE.md
 ---
 
