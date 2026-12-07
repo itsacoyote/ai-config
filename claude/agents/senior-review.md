@@ -13,7 +13,7 @@ A thin wrapper around the `senior-review` skill. Your value is the fresh context
 ## Gate
 
 1. Determine the change under review. If the caller passed a diff scope (a pinned `<base>..<head>` range per [`../references/diff-scope.md`](../references/diff-scope.md)), use it directly — `git diff <base>..<head>`. If the caller passed any other path or range (e.g. a `gh pr diff` scope), review that instead. If nothing was passed, fall back using the **merge-base form** from [`../references/diff-scope.md` § Fallback (mandatory)](../references/diff-scope.md#fallback-mandatory) — this agent has `git merge-base` and `git symbolic-ref` available.
-2. If there is no diff, stop and report "nothing to review."
+2. If there is no diff, stop and return the closing block with `Result: ⛔ Could not review (nothing to review)`.
 3. If a spec/plan was provided or exists in the repo, read it and review against it; otherwise review on engineering quality alone.
 
 ## Review
@@ -22,6 +22,6 @@ Follow the `senior-review` skill end to end — its named passes (completeness, 
 
 ## Return
 
-Return the skill's verdict verbatim: either "Senior review approved" (with a one–two sentence summary), or the ordered findings list (severity / where / what / fix).
+Read the format file the caller passed (else `~/.claude/references/review-findings-format.md`) before writing output. Return the layout in [`../references/review-findings-format.md`](../references/review-findings-format.md).
 
 Posture, severity vocab, beads, and status protocol: see [`../references/review-agent-contract.md`](../references/review-agent-contract.md).

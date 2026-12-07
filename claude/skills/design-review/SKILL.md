@@ -25,7 +25,7 @@ git diff --name-only <base>..<head> \
   | grep -iE '\.(tsx|jsx|vue|svelte|css|scss|less|html|hbs|ejs|astro)$'
 ```
 
-If nothing matches, **no-op**: report "No frontend changes — nothing to review" and stop. This is not a failure and **never blocks** — it's the correct outcome for a backend-only change.
+If nothing matches, **no-op**: return `Result: ✅ Pass` with "no frontend changes" in `Not checked`, and stop. This is not a failure and **never blocks** — it's the correct outcome for a backend-only change.
 
 ## Scope
 
@@ -98,22 +98,16 @@ Check keyboard navigation and focus management, ARIA/labels, contrast, and that 
 
 ## Severity-gated verdict
 
-Grade every finding with exactly one of `CRITICAL` / `HIGH` / `MEDIUM` / `LOW` / `INFO` (the shared vocabulary — don't invent labels).
+Grade every finding with exactly one of `CRITICAL` / `HIGH` / `MEDIUM` / `LOW` / `INFO` (the shared vocabulary — don't invent labels). MEDIUM and above block under the shared rule.
 
-**Block on:**
+**Grade at least `MEDIUM`** (so they block):
 - **accessibility violations** (against the adaptive bar),
 - **component duplication / missed reuse**,
 - **broken cross-component state or data flow** (wrong state location causing bugs, server data mirrored into client state going stale, prop-drilling that breaks on refactor).
 
-**Advisory** (don't block): subjective visual polish, minor spacing/typography taste, "could be nicer" — flag as LOW/INFO so the author can choose.
+**Advisory** (LOW/INFO, don't block): subjective visual polish, minor spacing/typography taste, "could be nicer" — flag as LOW/INFO so the author can choose.
 
-**Output one of:**
-- **"Design review approved"** — one or two sentences on what was reviewed and held up (note if it was static-only).
-- An **ordered findings list** (blockers first), each with:
-  - **Severity** — one of the five labels
-  - **Where** — file, component, line if determinable
-  - **What** — the precise problem
-  - **Fix** — exactly what to change, not a vague suggestion
+**Output** follows [`review-findings-format.md`](../../references/review-findings-format.md). Blockers first. In static mode, say so in `Not checked`. A runtime finding may use a URL or screen as its location.
 
 File an issue per unresolved finding linked to the feature epic/task, labelled `finding:design` (see the labels registry in [`claude/references/beads.md`](../../references/beads.md)).
 

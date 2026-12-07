@@ -61,14 +61,7 @@ Cut anything beyond what's required: unused params/options/config, abstraction l
 
 ## Verdict
 
-**If there are issues**, list each one — ordered correctness → completeness → design → everything else — with:
-
-- **Severity:** exactly one of `CRITICAL` / `HIGH` / `MEDIUM` / `LOW` / `INFO`
-- **Where:** file, function/component, line if determinable
-- **What:** the precise problem
-- **Fix:** exactly what to change — not a suggestion
-
-**If it passes**, state "Senior review approved" with one or two sentences on what was reviewed and held up.
+Output follows [`review-findings-format.md`](../../references/review-findings-format.md). Order findings correctness → completeness → design → everything else. A `Fix:` is exactly what to change, not a suggestion.
 
 File an issue per unresolved finding linked to the feature epic/task, labelled `finding:senior` (see the labels registry in [`claude/references/beads.md`](../../references/beads.md)).
 

@@ -84,16 +84,7 @@ Flag names that obscure intent:
 
 ## Verdict
 
-**If the diff is clean**, state:
-
-> Efficiency review approved — [one to two sentences on what was reviewed and why it holds up].
-
-**If there are findings**, list each one ordered by severity (highest first), formatted as:
-
-- **Severity:** exactly one of `CRITICAL` / `HIGH` / `MEDIUM` / `LOW` / `INFO`
-- **Where:** file, function/component, line if determinable
-- **What:** the precise problem
-- **Fix:** exactly what to change — not a suggestion, a prescription
+Output follows [`review-findings-format.md`](../../references/review-findings-format.md). A `Fix:` is a prescription, not a suggestion.
 
 Use the severity scale as follows for efficiency findings:
 
