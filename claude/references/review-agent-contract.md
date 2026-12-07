@@ -1,7 +1,8 @@
 # Review Agent Contract
 
-Shared baseline that all seven review agents (`security-scan`, `senior-review`,
-`efficiency-review`, `ponytail-review`, `qa-review`, `design-review`, `plan-review`) adhere to. Each agent's
+Shared baseline that all review agents (`senior-review`, `efficiency-review`,
+`ponytail-review`, `security-scan`, `qa-review`, `design-review`, `plan-review`,
+`pr-security`, `pr-tests`) adhere to. Each agent's
 file cites this reference and then states its own deviations inline — don't duplicate here
 what's stated there.
 
@@ -23,14 +24,14 @@ Use this fixed vocab, most severe first, in all findings lists:
 
 `CRITICAL` / `HIGH` / `MEDIUM` / `LOW` / `INFO`
 
-Present findings ordered by severity, blockers first.
+Present findings ordered by severity, blockers first. The emoji for each word and the
+finding layout are in [`review-findings-format.md`](review-findings-format.md).
 
 ## Status protocol
 
-Each subagent that needs to close with a machine-readable status uses
+Every review agent ends with the closing block's `STATUS:` line, which uses
 [`subagent-status-protocol.md`](subagent-status-protocol.md) (`DONE` / `DONE_WITH_CONCERNS` /
-`NEEDS_CONTEXT` / `BLOCKED`). Not every review agent closes with this status line — see each
-agent's **Return** section.
+`NEEDS_CONTEXT` / `BLOCKED`).
 
 ## Beads
 
@@ -39,8 +40,7 @@ asks**; by default just return them inline. When a finding does become an issue 
 the spawner), it carries the lens label `finding:<lens>` from the labels registry in
 [`beads.md`](beads.md) — e.g. `finding:security` for a `security-scan` finding.
 
-## Return shape is agent-specific
+## Return shape
 
-This contract does **not** define a shared return shape. Each agent's return format differs —
-verdicts, field names, and structure are defined in that agent's own **Return** section. Do
-not infer a uniform shape from this file.
+Every review agent returns the format in [`review-findings-format.md`](review-findings-format.md).
+An agent's **Return** section links there and keeps only its own extras.

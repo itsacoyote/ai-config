@@ -1,0 +1,148 @@
+# Review Findings Format
+
+The one layout for review output. Every review agent returns it. Every skill that shows
+review results to the developer shows it. Agents and skills link here; they do not copy it.
+
+Severity words are defined in [`review-agent-contract.md`](review-agent-contract.md). Status
+values are defined in [`subagent-status-protocol.md`](subagent-status-protocol.md).
+
+## How agents get this file
+
+- Every orchestrator passes this file's absolute path in each review dispatch. A skill
+  resolves it as `${CLAUDE_SKILL_DIR}/../../references/review-findings-format.md`.
+- An agent with no path passed reads `~/.claude/references/review-findings-format.md`.
+- An agent reads this file before it writes output.
+
+## Findings
+
+Findings are a numbered list. Most severe first.
+
+Each finding starts with one header line:
+
+`N. <emoji> <SEVERITY> · <location>`
+
+| Emoji | Severity |
+|---|---|
+| 🔴 | CRITICAL |
+| 🟠 | HIGH |
+| 🟡 | MEDIUM |
+| 🟢 | LOW |
+| ⚪ | INFO |
+
+Under the header, each field is on its own line, in this order:
+
+- `What:` the problem.
+- `Impact:` what goes wrong if it is not fixed.
+- `Fix:` the change to make.
+
+In a PR review, each finding also has a `Comment:` line. It is the text to post. It follows
+[pr-review's Comment style](../skills/pr-review/SKILL.md#comment-style). It has no emoji, no
+finding numbers, and no Result wording.
+
+Optional: one summary sentence above the findings.
+
+An agent may add its own extra lines between the findings and the closing block. Extras never
+replace a field.
+
+## Location
+
+- Use one repo-relative `path:line` at the PR head or working tree.
+- No line ranges. No absolute paths. No leading `/`. No `..`.
+- If the subject is not a file line, use a named thing: a bead ID, a spec section, a URL.
+- A missing test points at the untested source line.
+- In a PR review, the header location is a head-side line inside the diff hunks. The Comment
+  is posted there. If the real problem is on another line (for example a caller), `What` names
+  that `path:line`.
+- A finding with no line inside the hunks goes in the review body, not in a Comment.
+
+## Identity
+
+A finding's identity across rounds is its location plus the first sentence of `What`. Use it
+for overrules and carry-over. Do not use the number: numbers restart each round.
+
+## Closing block
+
+Every review output ends with this block. Fields in this order:
+
+```
+Result: ✅ Pass | 🔴 Changes needed | ⛔ Could not review (reason)
+Blocking: <finding numbers with severity> | none
+Not blocking: <finding numbers with severity> | none
+Not checked: <what was not checked> | nothing
+STATUS: <status from the protocol>
+```
+
+Rules:
+
+- CRITICAL, HIGH, and MEDIUM findings block. LOW and INFO do not.
+- Findings decide `Pass` or `Changes needed`. If the Result line disagrees, the findings win.
+- `Could not review` always stands. Findings never turn it into `Pass`.
+- A gate passes only on `Result: ✅ Pass`.
+- `Pass` and `Changes needed` pair with `STATUS: DONE` or `STATUS: DONE_WITH_CONCERNS`.
+  `Could not review` pairs with `STATUS: NEEDS_CONTEXT` or `STATUS: BLOCKED`.
+- No closing block means `Could not review`. Re-spawn the agent once.
+- An empty diff is `Could not review` with the reason "nothing to review".
+- If the lens does not apply (for example no frontend files) or there is no behavior to
+  test, the result is `Pass`. Put the reason in `Not checked`.
+- In a PR review, `Pass` means nothing blocking was found. It is not an approval. The closing
+  block is never posted.
+
+## Combining results
+
+An orchestrator that runs several reviewers shows one combined result per round.
+
+- One merged findings list, renumbered. A header may end with `· <reviewer>`.
+- `Result` precedence: `Could not review`, then `Changes needed`, then `Pass`.
+- `Not checked` is the union, each entry prefixed with the reviewer name.
+- `STATUS` is the worst agent status, in this order: `DONE` < `DONE_WITH_CONCERNS` <
+  `NEEDS_CONTEXT` < `BLOCKED`.
+- Optional line `Overruled:` names each overruled finding by its identity, not its number.
+
+## CI
+
+Reviews never report CI check results as findings, and never list them in the closing block.
+CI belongs to the PR owner. A reviewer may read CI status to avoid re-running test suites.
+
+- Not allowed: "test X fails in CI". This is a CI finding.
+- Allowed: "branch Y has no test". This is a coverage finding.
+
+## Bead titles
+
+A bead filed from a finding uses the severity word only, with no emoji.
+
+## Example
+
+```
+Reviewed the retry change in the upload client.
+
+1. 🟠 HIGH · src/upload/client.ts:88
+What: The retry loop has no delay, so it re-sends at once after each failure.
+Impact: A provider outage turns into a burst of requests from every client.
+Fix: Wait with a growing delay with a maximum before each retry.
+
+2. 🟡 MEDIUM · src/upload/client.ts:112
+What: A failed upload with status 413 is retried, though a retry cannot succeed.
+Impact: Three wasted requests per oversized file, then the same error.
+Fix: Return the error at once for 4xx statuses other than 429.
+
+3. 🟢 LOW · src/upload/client.ts:20
+What: `MAX_TRIES` is exported but only used in this file.
+Impact: A wider public surface than needed.
+Fix: Remove the `export`.
+
+Result: 🔴 Changes needed
+Blocking: 1 HIGH, 2 MEDIUM
+Not blocking: 3 LOW
+Not checked: behavior against the real provider
+STATUS: DONE
+```
+
+PR review: the same finding with a `Comment`.
+
+```
+1. 🟠 HIGH · src/upload/client.ts:88
+What: The retry loop has no delay, so it re-sends at once after each failure.
+Impact: A provider outage turns into a burst of requests from every client.
+Fix: Wait with a growing delay with a maximum before each retry.
+Comment: This retries with no delay. During an outage every client re-sends at once. Add a growing wait with a maximum.
+```
