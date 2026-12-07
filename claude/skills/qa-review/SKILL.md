@@ -22,8 +22,8 @@ Pull the diff and read the spec's user stories and acceptance criteria alongside
 
 If an end-to-end suite exists, run it first. Detect the command by precedence — first match wins: `test:e2e` script → `e2e` script → `e2e` Make target → the command documented in the README.
 
-- **No e2e configured:** record "no e2e framework configured" as a gap and move on — do **not** invent a command or hard-fail.
-- **Command found but the runtime/app isn't available** (missing binary, no dev server, missing env): note exactly what's missing as a gap and continue. Don't silently pass.
+- **No e2e configured:** this is noted, not a finding. Print `E2E: absent (noted)` and move on — do **not** invent a command or hard-fail.
+- **Command found but the runtime/app isn't available** (missing binary, no dev server, missing env): finish the rest of the review, then return `Result: ⛔ Could not review (e2e runtime missing: <what>)`. Don't silently pass.
 - **Suite runs and fails:** diagnose, decide whether the bug is in production code or the test, fix it (never weaken assertions, never skip/quarantine), commit (`fix(...)` or `test(...)`), and re-run — up to 3 attempts, then stop and report.
 
 Graceful degradation is first-class: early/manual projects often have no e2e yet, and that must not block the review.
@@ -56,15 +56,15 @@ Gap grading:
 Mapping from QA outcome to `Result`:
 
 - Approved (e2e green or absent-and-noted, coverage adequate, no gaps): `✅ Pass`.
-- Gaps: `🔴 Changes needed`, each gap a finding.
-- Blocked (e2e not green after 3 attempts, or a required runtime is missing): `⛔ Could not review`, with the per-attempt e2e log as an extra.
+- Gaps: each gap is a finding. `🔴 Changes needed` if any gap is MEDIUM or higher. LOW-only gaps stay findings under `✅ Pass`.
+- Blocked (e2e not green after 3 attempts, or a required runtime is missing): `⛔ Could not review`, with the reason in the `Result` parenthetical and the per-attempt e2e log as an extra. A red e2e is `STATUS: BLOCKED`. A missing runtime or spec is `STATUS: NEEDS_CONTEXT`.
 
-Extra lines above the closing block:
+Extra lines above the closing block (both always):
 
-- Always: `E2E: green | absent (noted) | red after N attempts`. The result describes the state after any e2e fix commit.
-- When the feature was exercised or traced: `QA: works | broken | not exercised`. A broken feature is at least HIGH.
+- `E2E: green | absent (noted) | red after N attempts`. The result describes the state after any e2e fix commit.
+- `QA: works | broken | not exercised`. A broken feature is at least HIGH.
 
-No behavior to test: `✅ Pass`, with the reason in `Not checked`.
+No behavior to test: `✅ Pass`, with the reason in `Not checked`. This early exit prints no `E2E:` or `QA:` line.
 
 In a `pr-review` pass, if the feature could not be exercised: `✅ Pass`, with "not exercised: <why>" first in `Not checked`. This is never `Could not review`.
 

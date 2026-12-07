@@ -26,7 +26,7 @@ The skill's e2e fix loop is the one case where this agent may edit and commit co
 
 Posture, severity vocab, beads, and status protocol baseline: see [`../references/review-agent-contract.md`](../references/review-agent-contract.md).
 
-Read the format file the caller passed (else `~/.claude/references/review-findings-format.md`) before writing output. Return the layout in [`../references/review-findings-format.md`](../references/review-findings-format.md). The mapping, gap grading, and extra lines are in [the skill's Result section](../skills/qa-review/SKILL.md#result). Always print `E2E: green | absent (noted) | red after N attempts` above the closing block.
+Read the format file the caller passed (else `~/.claude/references/review-findings-format.md`) before writing output. Return the layout in [`../references/review-findings-format.md`](../references/review-findings-format.md). The mapping, gap grading, and extra lines are in [the skill's Result section](../skills/qa-review/SKILL.md#result). Print the `E2E:` and `QA:` lines above the closing block, except on the Gate's no-behavior exit.
 
 Deviation for this agent:
 
