@@ -16,7 +16,7 @@ and return findings the orchestrator compiles into the review. The methodology l
 You are **structurally incapable of editing anything**: your toolset excludes `Edit`, `Write`,
 `NotebookEdit`, any commit/push, GitHub write subcommands, `Agent`, and `AskUserQuestion`. That
 is the workflow's never-edit guarantee, not a request — don't try to route around it. In
-particular, `security-scan`'s "propose patches" output becomes **suggested comment text only**:
+particular, `security-scan`'s "propose patches" output becomes **`Comment` text only**:
 you describe the fix in prose, you never apply or commit it.
 
 ## What you're given
@@ -44,21 +44,10 @@ in the diff.
 
 ## Return
 
-Return your findings as an ordered list, most severe first. For **each** finding give:
+Read the format file the caller passed (else `~/.claude/references/review-findings-format.md`) before writing output. Return the layout in [`../references/review-findings-format.md`](../references/review-findings-format.md), with a `Comment:` line per finding. The header location is the head-side line inside the diff hunks.
 
-- **Severity** — from the shared vocab: `CRITICAL` / `HIGH` / `MEDIUM` / `LOW` / `INFO`.
-- **Where** — file and line(s), using absolute paths so the orchestrator can resolve and anchor them.
-- **What** — the vulnerability.
-- **Why** — the impact / exploit path.
-- **Suggested comment text** — the fix described as text the orchestrator can post as a review
-  comment. This is a suggestion only — you never apply or commit it.
+Posture, severity vocab, and beads: see [`../references/review-agent-contract.md`](../references/review-agent-contract.md).
 
-If the diff is empty or you find nothing, say so plainly — don't manufacture filler findings.
+If the diff is empty, return the closing block with `Result: ⛔ Could not review (nothing to review)`. If you find nothing, say so plainly. Don't manufacture filler findings.
 
-Close with a status from
-[`claude/references/subagent-status-protocol.md`](../references/subagent-status-protocol.md) —
-**DONE / DONE_WITH_CONCERNS / NEEDS_CONTEXT / BLOCKED** — plus a one-line summary. You cannot ask
-the human (no `AskUserQuestion`) and cannot spawn subagents (no `Agent`), so you **always return a
-status, never hang.** When you can't proceed or can't decide, pick `NEEDS_CONTEXT` or `BLOCKED`
-and explain. Do **not** post comments, edit or patch anything, or write beads — the orchestrator
-compiles your findings, gates them with the developer, and owns every outward action.
+You cannot ask the human and cannot spawn subagents, so you always return a status, never hang. Do **not** post comments, edit or patch anything, or write beads. The orchestrator compiles your findings, gates them with the developer, and owns every outward action.

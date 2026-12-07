@@ -20,7 +20,7 @@ You are **structurally incapable of editing anything**: your toolset excludes `E
 ## Gate
 
 1. Determine the change under review. If the caller passed a diff scope (a pinned `<base>..<head>` range per [`../references/diff-scope.md`](../references/diff-scope.md)), use it directly — `git diff <base>..<head>`. If the caller passed any other path or range, audit that instead. If nothing was passed, fall back using the **merge-base form** from [`../references/diff-scope.md` § Fallback (mandatory)](../references/diff-scope.md#fallback-mandatory) — this agent has `git merge-base` and `git symbolic-ref` available.
-2. If the diff is empty, report "nothing to review" and stop.
+2. If the diff is empty, stop and return the closing block with `Result: ⛔ Could not review (nothing to review)`.
 
 ## Review
 
@@ -28,11 +28,11 @@ Follow the `security-scan` skill end to end — reason about data flows and comp
 
 ## Return
 
-Posture, severity vocab, beads, and status protocol baseline: see [`../references/review-agent-contract.md`](../references/review-agent-contract.md).
+Read the format file the caller passed (else `~/.claude/references/review-findings-format.md`) before writing output. Return the layout in [`../references/review-findings-format.md`](../references/review-findings-format.md).
 
-Deviations for this agent:
+Posture, severity vocab, and beads: see [`../references/review-agent-contract.md`](../references/review-agent-contract.md).
 
-- **Extra field per finding:** each entry includes **Why** — the impact / exploit path — in addition to the standard Severity / Where / What / Suggested-fix fields. Never apply or commit a suggested fix.
-- **Always close with a status line** from [`../references/subagent-status-protocol.md`](../references/subagent-status-protocol.md) — **DONE / DONE_WITH_CONCERNS / NEEDS_CONTEXT / BLOCKED** — plus a one-line summary. You cannot ask the human and cannot spawn subagents, so you **always return a status, never hang.**
+Extras for this agent:
 
-If the diff is empty or you find nothing, say so plainly — don't manufacture filler findings.
+- `Impact` holds the exploit path. Put patch text in `Fix`. Never apply or commit a fix.
+- If you find nothing, say so plainly. Don't manufacture filler findings.
