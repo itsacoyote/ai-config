@@ -8,7 +8,7 @@ allowed-tools: Read Bash(git diff *) Bash(npm *) Bash(pnpm *) Bash(yarn *) Bash(
 
 A critical QA pass: make sure the feature is *actually* tested, not that a coverage number looks good. You know the difference between tests that verify real behavior and tests that exist to inflate a metric, and you call it out. This is the testing half of the Validate step; `senior-review` is the engineering-quality half. For what makes a good test, lean on `writing-tests` — don't restate it.
 
-**A caller may override this methodology.** When the skill or orchestrator that spawned you gives explicit per-invocation instructions, they win — they are more specific than this default. In particular, `pr-review` tells you the suites already ran in CI, so **don't re-run them** — read CI status instead (`gh pr checks`) and spend the pass on whether the feature actually behaves as claimed. The run-the-suite default below applies when no such instruction is given (e.g. the Validate step, where there's no CI result to read yet).
+**A caller may override this methodology.** When the skill or orchestrator that spawned you gives explicit per-invocation instructions, they win — they are more specific than this default. In particular, `pr-review` tells you the suites already ran in CI, so **don't re-run them** — read CI status instead (`gh pr checks`), never report it (see [the CI rule](../../references/review-findings-format.md#ci)), and spend the pass on whether the feature actually behaves as claimed. The run-the-suite default below applies when no such instruction is given (e.g. the Validate step, where there's no CI result to read yet).
 
 ## When NOT to use
 
@@ -43,11 +43,30 @@ Run or inspect the coverage report if the project produces one. Identify which f
 
 When the app runs and `browser-testing-with-devtools` (or Playwright) is available, capture screenshots of each user story's happy path and key error states as a human-readable record. Treat this as optional — skip with a note when the app can't be started or no browser tool is configured.
 
-## Verdict
+## Result
 
-- **Approved** — e2e green (or absent-and-noted), coverage adequate on the paths that matter, no gaps. State what was verified in a sentence or two.
-- **Gaps** — list each: type (unit/integration/e2e), what's missing (the specific behavior/story/path), and the test required (what it must assert).
-- **Blocked** — e2e couldn't reach green after 3 attempts, or a required runtime is missing. Report the per-attempt log; don't approve.
+Show results in the layout of [`review-findings-format.md`](../../references/review-findings-format.md). Each gap is a finding. The location is the untested source line.
+
+Gap grading:
+
+- **HIGH:** a spec user story or acceptance criterion has no test.
+- **MEDIUM:** a weak or wrong test (asserts a mock, or would pass with the code deleted).
+- **LOW:** a minor gap.
+
+Mapping from QA outcome to `Result`:
+
+- Approved (e2e green or absent-and-noted, coverage adequate, no gaps): `✅ Pass`.
+- Gaps: `🔴 Changes needed`, each gap a finding.
+- Blocked (e2e not green after 3 attempts, or a required runtime is missing): `⛔ Could not review`, with the per-attempt e2e log as an extra.
+
+Extra lines above the closing block:
+
+- Always: `E2E: green | absent (noted) | red after N attempts`. The result describes the state after any e2e fix commit.
+- When the feature was exercised or traced: `QA: works | broken | not exercised`. A broken feature is at least HIGH.
+
+No behavior to test: `✅ Pass`, with the reason in `Not checked`.
+
+In a `pr-review` pass, if the feature could not be exercised: `✅ Pass`, with "not exercised: <why>" first in `Not checked`. This is never `Could not review`.
 
 File an issue per gap linked to the feature epic/task, labelled `finding:qa` (see the labels registry in [`claude/references/beads.md`](../../references/beads.md)).
 
