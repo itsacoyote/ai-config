@@ -42,7 +42,7 @@ Every review agent returns the [shared findings format](../../references/review-
 
 - CRITICAL, HIGH, and MEDIUM findings block. LOW and INFO do not; they go in the summary.
 - A round (and the security backstop) passes only on `Result: ✅ Pass`, after overrules.
-- `Result: ⛔ Could not review`, or output with no closing block, never passes. Re-spawn the agent once. If it happens again, stop and report.
+- `Result: ⛔ Could not review`, or output with no closing block, never passes. On `STATUS: NEEDS_CONTEXT` or a missing closing block, supply what is missing and re-spawn the agent once; if it happens again, stop and report. On `STATUS: BLOCKED`, stop and report at once.
 
 ## Round 1 — Senior code review and ponytail review
 
@@ -79,9 +79,9 @@ Do not advance to QA until the design review's Result is `✅ Pass` (a non-front
 
 1. Recompute the diff scope, then spawn the **`qa-review` agent**. Pass the diff scope and the format path. It runs the e2e suite first (graceful when none exists), then audits coverage and test quality. It reports the e2e state on its `E2E:` line.
 2. If it returns `Result: 🔴 Changes needed`: fix each blocking finding, run the suite, verify coverage holds, commit, and re-spawn — **max 3 iterations**, same stop rule as Round 1.
-3. If it returns `Result: ⛔ Could not review` (e2e couldn't reach green in 3 attempts, or a required runtime is missing): re-spawn once per the gate rule, then stop and report; don't force a pass.
+3. If it returns `Result: ⛔ Could not review` (e2e could not reach green in 3 attempts, or a required runtime is missing): follow the gate rule (a red e2e is `STATUS: BLOCKED`, so stop at once); don't force a pass.
 4. If it returns `Result: ✅ Pass` (including "no behavior to test"), the round is done, subject to the gate below.
-5. **Green-suite gate:** if QA returns Pass but its `E2E:` line is not green (or absent-and-noted; see [qa-review's result section](../qa-review/SKILL.md#result)), treat it as a defect and re-spawn with the gap called out (counts against the Round 4 cap).
+5. **Green-suite gate:** a QA Pass is a defect if its `E2E:` line is `red after N attempts` or `not run (...)` (validate has no CI to run the suites). `green`, `absent (noted)`, or no `E2E:` line (no behavior to test) are fine; see [qa-review's result section](../qa-review/SKILL.md#result). On a defect, re-spawn with the gap called out (counts against the Round 4 cap).
 
 ## Security backstop — a `security-sensitive` task must not ship unscanned
 
@@ -96,14 +96,14 @@ bd list --parent <epic-id> -l security-sensitive --json | jq -r '.[].id'
 # only in that case.
 ```
 
-If that returns nothing, there is nothing extra to assert — proceed. If it returns any task, **completion is blocked until** the validation summary records that Round 2's independent `security-scan` agent actually ran to `Result: ✅ Pass` over a diff scope that includes those tasks' files. If Round 2 didn't run, was inlined, or its scope didn't cover them, go back and run it now — do **not** push or hand off to `document`. A `security-sensitive` task shipping without an independent scan is a gate failure, not a warning.
+If that returns nothing, there is nothing extra to assert — proceed. If it returns any task, **completion is blocked until** the validation summary records that Round 2's independent `security-scan` agent actually ran to `Result: ✅ Pass` over a diff scope that includes those tasks' files, and that its `Not checked` does not say the security review was skipped. If Round 2 didn't run, was inlined, or its scope didn't cover them, go back and run it now — do **not** push or hand off to `document`. A `security-sensitive` task shipping without an independent scan is a gate failure, not a warning.
 
 ## Completion
 
 Produce a validation summary in the [shared findings format](../../references/review-findings-format.md):
 
 - One merged findings list across all rounds, renumbered, each header ending with `· <reviewer>`.
-- One combined closing block, built by the [combining rules](../../references/review-findings-format.md#combining-results).
+- One combined closing block, built by the [combining rules](../../references/review-findings-format.md#combining-results). It shows the final state of each round: findings that were fixed or overruled stay in the list, marked `(fixed)` or `(overruled)`, and are not listed under `Blocking`.
 - Fix-iteration counts per round (Round 1 is shared by both reviewers).
 - The `Overruled:` list, each entry with what overruled it.
 - If the backstop found any `security-sensitive` task, explicit confirmation the independent scan covered it.
