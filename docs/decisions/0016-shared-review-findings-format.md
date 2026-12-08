@@ -44,6 +44,8 @@ each read.
 - Reviewers with richer native output (ponytail's four parts, security's exploit path) fold it
   into What and Impact; some wording is lost.
 - `qa-review` gaps now carry a severity, which the agent must choose.
+- MEDIUM now blocks in validate's security round, plan-review, and design-review, so those
+  rounds may need more fix iterations.
 - One file to change when the format changes; every agent follows it.
 
 ## Alternatives considered

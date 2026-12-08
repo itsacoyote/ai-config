@@ -64,6 +64,9 @@ committing that chunk. Fix what they surface, then continue. For small, low-risk
 no security surface, defer all review to the Validate step. This is judgment, not a mandate —
 match it to blast radius.
 
+Checkpoint results use the [review findings format](../../references/review-findings-format.md);
+include its path `${CLAUDE_SKILL_DIR}/../../references/review-findings-format.md` in each review dispatch.
+
 `senior-review` and `security-scan` are skills you invoke in-session; `ponytail-review` is an
 agent. Under `autorun`, all three are spawned for you per the cadence.
 

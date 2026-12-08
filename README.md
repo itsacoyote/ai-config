@@ -174,7 +174,8 @@ Shared knowledge in [`claude/references/`](claude/references) that skills point 
 |-----------|---------|
 | `beads.md` | every workflow skill (the beads-required tracking contract, including the canonical label registry — `security-sensitive`, `risk:review-per-task`, `finding:<lens>`, `gap`, `wayfinder:*`) |
 | `diff-scope.md` | the review agents + `validate`/`autorun` (how a spawner pins the change-under-review and passes it to reviewers) |
-| `review-agent-contract.md` | the seven review agents (`security-scan`, `senior-review`, `efficiency-review`, `ponytail-review`, `qa-review`, `design-review`, `plan-review`) — the shared read-only/return-status contract; return shape stays agent-specific |
+| `review-agent-contract.md` | the review agents (`security-scan`, `senior-review`, `efficiency-review`, `ponytail-review`, `qa-review`, `design-review`, `plan-review`) — the shared read-only/return-status contract; the output layout is in `review-findings-format.md` |
+| `review-findings-format.md` | the 9 review agents + `validate`, `pr-review`, `autorun`, `incremental-implementation` (the one layout for findings and the closing `Result` block) |
 | `testing-patterns.md` | `writing-tests` |
 | `accessibility-checklist.md`, `performance-checklist.md` | `frontend-ui-engineering` |
 | `security-checklist.md` | `security-and-hardening` (quick-ref; the canonical preventive inventory lives in the `security-and-hardening` skill, detective signals in `security-scan`) |
