@@ -65,7 +65,7 @@ no security surface, defer all review to the Validate step. This is judgment, no
 match it to blast radius.
 
 Checkpoint results use the [review findings format](../../references/review-findings-format.md);
-include its path `${CLAUDE_SKILL_DIR}/../../references/review-findings-format.md` in each review dispatch.
+include its path `${CLAUDE_SKILL_DIR}/../../references/review-findings-format.md` in each agent dispatch. In-session skills follow it by link.
 
 `senior-review` and `security-scan` are skills you invoke in-session; `ponytail-review` is an
 agent. Under `autorun`, all three are spawned for you per the cadence.

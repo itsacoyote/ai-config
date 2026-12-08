@@ -79,7 +79,7 @@ Dispatch it with the format path
 rule: [validate](../validate/SKILL.md#review-format-and-gate-rule)):
 
 - **`Result: ✅ Pass`** → proceed to the implement loop.
-- **`Result: ⛔ Could not review`** → follow validate's gate rule for it. Do not proceed.
+- **`Result: ⛔ Could not review`**, or `Changes needed` with no `Re-Define:` line → follow validate's gate rule (treat a missing line like a missing closing block). Do not proceed.
 - **`Result: 🔴 Changes needed` with `Re-Define: no`** (a missing task, a leaky interface, wrong
   sequencing) → **you revise the plan** — adjust the beads tasks / file map (you own the beads lifecycle) — and
   re-spawn `plan-review`. **Bounded to 3 iterations, same stop rule as Validate.**
@@ -133,8 +133,8 @@ pulls anything extra it needs from beads itself.
 
 After a task returns DONE, review it according to the cadence (hybrid by default — see
 "Review cadence"). Risky tasks are reviewed immediately; the rest are covered by the
-always-run `validate` pass at the end. Only `bd close` a task once its review passes. Show the
-developer one line per task (task, Result, blocking count), then the blocking findings in the
+always-run `validate` pass at the end. Only `bd close` a task once its review passes. For each task reviewed per-task, show the
+developer one line (task, final Result after fixes and overrules, blocking count), then the remaining blocking findings in the
 [shared format](../../references/review-findings-format.md).
 
 ## Review cadence
