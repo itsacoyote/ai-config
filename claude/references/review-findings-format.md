@@ -28,7 +28,7 @@ Under the header, each field is on its own line, in this order:
 - `Impact:` what goes wrong if it is not fixed.
 - `Fix:` the change to make.
 
-In a PR review, each finding with an in-hunk location also has a `Comment:` line. It is the text to post. It follows
+In a PR review, each finding also has a `Comment:` line. It is the text to post. It follows
 [pr-review's Comment style](../skills/pr-review/SKILL.md#comment-style). It has no emoji, no
 finding numbers, and no Result wording.
 
@@ -49,7 +49,7 @@ No findings: the optional summary sentence, then the closing block with `Result:
 - In a PR review, the header location is a head-side line inside the diff hunks. The Comment
   is posted there. If the real problem is on another line (for example a caller), `What` names
   that `path:line`.
-- A finding with no line inside the hunks goes in the review body, not in a Comment.
+- A finding with no line inside the hunks posts its Comment in the review body.
 
 ## Identity
 

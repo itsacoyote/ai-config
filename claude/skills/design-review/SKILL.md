@@ -107,7 +107,7 @@ Grade every finding with exactly one of `CRITICAL` / `HIGH` / `MEDIUM` / `LOW` /
 
 **Advisory** (LOW/INFO, don't block): subjective visual polish, minor spacing/typography taste, "could be nicer" — flag as LOW/INFO so the author can choose.
 
-**Output** follows [`review-findings-format.md`](../../references/review-findings-format.md). Blockers first. In static mode, say so in `Not checked`. A runtime finding may use a URL or screen as its location.
+**Output** follows [`review-findings-format.md`](../../references/review-findings-format.md). Blockers first. A runtime finding may use a URL or screen as its location.
 
 File an issue per unresolved finding linked to the feature epic/task, labelled `finding:design` (see the labels registry in [`claude/references/beads.md`](../../references/beads.md)).
 

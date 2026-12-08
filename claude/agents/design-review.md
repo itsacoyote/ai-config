@@ -15,8 +15,9 @@ A thin wrapper around the `design-review` skill, run in a fresh context for inde
 ## Gate
 
 1. Determine the change under review. If the caller passed a diff scope (a pinned `<base>..<head>` range per [`../references/diff-scope.md`](../references/diff-scope.md)), use the file list from the scope line directly (or run `git diff --name-only <base>..<head>`) — no need to re-derive. If the caller passed any other path or range (e.g. a `gh pr diff` scope), review that instead. If nothing was passed, fall back using the **merge-base form** from [`../references/diff-scope.md` § Fallback (mandatory)](../references/diff-scope.md#fallback-mandatory) (with `--name-only` for the file list) — this agent has `git merge-base` and `git symbolic-ref` available.
-2. **If the diff has no frontend changes** — no component, markup, or style files (`.tsx/.jsx/.vue/.svelte`, CSS/SCSS/Tailwind, HTML/templates) — stop and return `Result: ✅ Pass` with "no frontend changes" in `Not checked`. This is a graceful no-op, not a failure, and never blocks.
-3. If a spec/plan was provided or exists in the repo, read it and review against it; otherwise review on frontend quality alone.
+2. If the diff is empty, stop and return the closing block with `Result: ⛔ Could not review (nothing to review)` and `STATUS: BLOCKED`.
+3. **If the diff has no frontend changes** — no component, markup, or style files (`.tsx/.jsx/.vue/.svelte`, CSS/SCSS/Tailwind, HTML/templates) — stop and return `Result: ✅ Pass` with "no frontend changes" in `Not checked`. This is a graceful no-op, not a failure, and never blocks.
+4. If a spec/plan was provided or exists in the repo, read it and review against it; otherwise review on frontend quality alone.
 
 ## Mode — runtime vs. static
 

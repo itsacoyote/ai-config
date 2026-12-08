@@ -144,10 +144,9 @@ Every pass dispatch includes the format file's absolute path,
 finding. Tell each pass that the header location is the head-side line inside the diff hunks
 where the Comment will post.
 
-After the passes return, if a finding with an in-hunk location lacks a `Comment:`, re-ask that
-pass once. If it still has none, move the finding to the review `body` (its `What` and `Fix`)
-and note the missing Comment. A finding with no in-hunk location needs no Comment: it goes in
-the `body`.
+After the passes return, if a finding lacks a `Comment:`, re-ask that pass once. If it still
+has none, move the finding to the review `body` (its `What` and `Fix`) and note the missing
+Comment. A finding with no in-hunk location posts its Comment in the `body`.
 
 ### 3. Compile → one findings list
 
@@ -171,6 +170,7 @@ Put this fixed line directly above the closing block:
 - `not exercised` is listed first in `Not checked`, with the reason.
 - Never turn `not exercised` into `works` without the developer's observed result.
 - A developer-observed `broken` adds a HIGH finding `· qa-review` at the feature's entry line.
+  Write its What, Impact, Fix, and Comment from the developer's report.
 
 Add a short **"already raised / cleared — not re-posting"** note for anything the existing
 discussion settled, so the developer sees it was considered. An HTML artifact grouped the same

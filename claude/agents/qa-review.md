@@ -14,7 +14,8 @@ A thin wrapper around the `qa-review` skill, run in a fresh context for independ
 ## Gate
 
 1. Determine the diff to review. Use the caller-passed diff scope if present (a pinned `<base>..<head>` range per [`../references/diff-scope.md`](../references/diff-scope.md) — `git diff <base>..<head>`); otherwise fall back to `git diff <default-branch>...HEAD` (three-dot form). Then read the spec's user stories / acceptance criteria (if a spec exists).
-2. If there is no behavior to test (docs/config/formatting only), stop and return `Result: ✅ Pass` with the reason in `Not checked`.
+2. If the diff is empty, stop and return the closing block with `Result: ⛔ Could not review (nothing to review)` and `STATUS: BLOCKED`.
+3. If there is no behavior to test (docs/config/formatting only), stop and return `Result: ✅ Pass` with the reason in `Not checked`.
 
 ## Review
 
@@ -26,7 +27,7 @@ The skill's e2e fix loop is the one case where this agent may edit and commit co
 
 Posture, severity vocab, beads, and status protocol baseline: see [`../references/review-agent-contract.md`](../references/review-agent-contract.md).
 
-Read the format file the caller passed (else `~/.claude/references/review-findings-format.md`) before writing output. Return the layout in [`../references/review-findings-format.md`](../references/review-findings-format.md). The mapping, gap grading, and extra lines are in [the skill's Result section](../skills/qa-review/SKILL.md#result). Print the `E2E:` and `QA:` lines (values in the skill) above the closing block, except on the Gate's no-behavior exit.
+Read the format file the caller passed (else `~/.claude/references/review-findings-format.md`) before writing output. Return the layout in [`../references/review-findings-format.md`](../references/review-findings-format.md). The mapping, gap grading, and extra lines are in [the skill's Result section](../skills/qa-review/SKILL.md#result). Print the `E2E:` and `QA:` lines (values in the skill) above the closing block, except on the Gate's empty-diff and no-behavior exits.
 
 Deviation for this agent:
 
