@@ -157,7 +157,8 @@ senior often do too — merge only findings that describe the same problem, as i
 Show one merged numbered list in the shared format, most severe first, renumbered across passes.
 Each header ends with `· <pass>`. End with one combined closing block, as in
 [Combining results](../../references/review-findings-format.md#combining-results). Its `Result`
-reads `✅ Pass (can approve)` or `🔴 Changes needed (do not approve)`, per the
+reads `✅ Pass (can approve)`, `🔴 Changes needed (do not approve)`, or
+`⛔ Could not review (<reason>) (do not approve yet)`, per the
 [closing block rules](../../references/review-findings-format.md#closing-block).
 
 Put this fixed line directly above the closing block:

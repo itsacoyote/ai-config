@@ -172,7 +172,9 @@ returned DONE_WITH_CONCERNS, or it touched more than its file-map slice).
   components/markup/styles), apply fixes, re-review, **bounded to 3 iterations**. Don't
   `bd close` the task until its review passes.
 
-  A task passes when its combined `Result: ✅ Pass` holds after overrules. Include the format path
+  A task passes when its combined `Result: ✅ Pass` holds after overrules. Handle `Could not review`
+  and each `STATUS:` per [validate's gate rule](../validate/SKILL.md#review-format-and-gate-rule).
+  Include the format path
   `${CLAUDE_SKILL_DIR}/../../references/review-findings-format.md` in every reviewer dispatch.
   Apply the merge and overrule rules of
   [validate Round 1](../validate/SKILL.md#round-1--senior-code-review-and-ponytail-review)
@@ -204,7 +206,7 @@ user names models at launch, use those.
 An exception-stop is a **safety halt** that hands control back to the human mid-run — distinct
 from the two gates. Stop and surface — don't grind or guess — when:
 
-- `plan-review` returns a **"wrong approach → back to Define"** escalation, or its findings are
+- `plan-review` returns `Re-Define: yes`, or its findings are
   still unresolved after the bounded revise-and-re-review cycles (3, same rule as `validate`),
 - a task's review still fails after the bounded fix cycles (3, per `validate`),
 - the implementer returns **BLOCKED**, or

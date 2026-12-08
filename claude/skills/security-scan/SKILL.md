@@ -13,7 +13,7 @@ vulnerabilities that pattern-matching tools miss.
 
 Use this skill to audit code for security vulnerabilities. It runs in two modes:
 
-- **Review mode (default)** — scans the changes in the current branch (the diff), a specified path, or the whole project, and outputs a structured findings report with proposed patches for CRITICAL/HIGH issues.
+- **Review mode (default)** — scans the changes in the current branch (the diff), a specified path, or the whole project, and outputs a structured findings report with proposed patches for blocking (CRITICAL, HIGH, MEDIUM) issues.
 - **Advisory mode** — for a security-sensitive feature (auth, payments, file uploads, access control), run it *before* writing code to surface the constraints and patterns to follow. With no diff yet, the output is a checklist of concerns to keep in mind, not a verdict on code that doesn't exist.
 
 Invoke it directly to:
@@ -34,7 +34,7 @@ Unlike traditional static analysis tools that match patterns, this skill:
 2. **Traces across files** — following how user input moves through your application
 3. **Self-verifies findings** — re-examines each result to filter false positives
 4. **Assigns severity ratings** — CRITICAL / HIGH / MEDIUM / LOW / INFO
-5. **Proposes targeted patches** — every CRITICAL and HIGH finding includes a concrete, ready-to-apply fix
+5. **Proposes targeted patches** — every blocking (CRITICAL, HIGH, MEDIUM) finding includes a concrete, ready-to-apply fix
 
 ## Execution Workflow
 

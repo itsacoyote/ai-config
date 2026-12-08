@@ -96,7 +96,7 @@ Set the bar **adaptively**:
 
 Check keyboard navigation and focus management, ARIA/labels, contrast, and that color isn't the sole carrier of meaning. In **runtime mode**, verify focus order, computed contrast, and the accessibility tree against the live page rather than inferring from markup.
 
-## Severity-gated verdict
+## Severity grading
 
 Grade every finding with exactly one of `CRITICAL` / `HIGH` / `MEDIUM` / `LOW` / `INFO` (the shared vocabulary — don't invent labels). MEDIUM and above block under the shared rule.
 
