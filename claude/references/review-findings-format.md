@@ -28,7 +28,7 @@ Under the header, each field is on its own line, in this order:
 - `Impact:` what goes wrong if it is not fixed.
 - `Fix:` the change to make.
 
-In a PR review, each finding also has a `Comment:` line. It is the text to post. It follows
+In a PR review, each finding with an in-hunk location also has a `Comment:` line. It is the text to post. It follows
 [pr-review's Comment style](../skills/pr-review/SKILL.md#comment-style). It has no emoji, no
 finding numbers, and no Result wording.
 
@@ -85,7 +85,8 @@ Rules:
   - `BLOCKED`: `Could not review`, and a re-dispatch will not help (for example an empty diff
     or a tool denial).
 - No closing block means `Could not review`. Re-spawn the agent once.
-- An empty diff is `Could not review` with the reason "nothing to review".
+- An empty diff is `Could not review` with the reason "nothing to review". Check for an empty
+  diff before the lens check below.
 - If the lens does not apply (for example no frontend files) or there is no behavior to
   test, the result is `Pass`. Put the reason in `Not checked`.
 - In a PR review, `Pass` means nothing blocking was found. It is not an approval. The closing

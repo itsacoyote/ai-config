@@ -35,8 +35,6 @@ Follow the `design-review` skill end to end — its six named areas (component r
 
 Read the format file the caller passed (else `~/.claude/references/review-findings-format.md`) before writing output. Return the layout in [`../references/review-findings-format.md`](../references/review-findings-format.md).
 
-In static mode, say so in `Not checked`. A runtime finding may use a URL or screen as its location.
-
 Posture, severity vocab, beads, and status protocol baseline: see [`../references/review-agent-contract.md`](../references/review-agent-contract.md).
 
 Deviations for this agent:

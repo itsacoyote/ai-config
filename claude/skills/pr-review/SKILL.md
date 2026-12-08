@@ -165,10 +165,12 @@ Put this fixed line directly above the closing block:
 
 `QA: works | broken | not exercised`
 
-- Copy the value from the QA pass's own `QA:` line. Do not derive it from severity.
+- Copy the value from the QA pass's own `QA:` line. If the developer walked the QA walkthrough,
+  use their observed result instead. Do not derive it from severity.
 - If the QA pass printed no `QA:` line (no behavior to test), show `QA: not exercised`.
 - `not exercised` is listed first in `Not checked`, with the reason.
-- Never turn `not exercised` into `works`.
+- Never turn `not exercised` into `works` without the developer's observed result.
+- A developer-observed `broken` adds a HIGH finding `· qa-review` at the feature's entry line.
 
 Add a short **"already raised / cleared — not re-posting"** note for anything the existing
 discussion settled, so the developer sees it was considered. An HTML artifact grouped the same
