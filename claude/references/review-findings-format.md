@@ -90,6 +90,8 @@ Rules:
   test, the result is `Pass`. Put the reason in `Not checked`.
 - In a PR review, `Pass` means nothing blocking was found. It is not an approval. The closing
   block is never posted.
+- In a PR review, the combined `Result` shown to the developer reads `✅ Pass (can approve)` or
+  `🔴 Changes needed (do not approve)`. The approval decision stays with the developer.
 
 ## Combining results
 
@@ -101,6 +103,10 @@ An orchestrator that runs several reviewers shows one combined result per round.
 - `STATUS` is the worst agent status, in this order: `DONE` < `DONE_WITH_CONCERNS` <
   `NEEDS_CONTEXT` < `BLOCKED`.
 - Optional line `Overruled:` names each overruled finding by its identity, not its number.
+
+A final-state summary (after fix rounds) keeps fixed and overruled findings in the list and
+ends each one's header with `(fixed)` or `(overruled)`. A marked finding is listed in neither
+`Blocking` nor `Not blocking`, and the rule "the findings win" does not count it.
 
 ## CI
 

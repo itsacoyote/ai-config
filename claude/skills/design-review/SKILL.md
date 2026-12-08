@@ -128,4 +128,4 @@ This skill **reports findings; it never edits, commits, or pushes code.** Runnin
 
 ## Non-negotiables
 
-Do not return `Pass` for a frontend change with accessibility violations, duplicated/missed-reuse components, or broken cross-component state/data flow. Do not block on subjective polish — flag it advisory. Do not edit code. Use the fixed severity vocabulary. When runtime can't run, fall back to static and say so — never hard-fail.
+Do not return `Pass` for a frontend change with accessibility violations, missed reuse of an existing shared component (graded MEDIUM or higher), or broken cross-component state/data flow. Do not block on subjective polish — flag it advisory. Do not edit code. Use the fixed severity vocabulary. When runtime can't run, fall back to static and say so — never hard-fail.

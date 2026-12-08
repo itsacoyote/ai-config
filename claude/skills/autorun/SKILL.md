@@ -134,8 +134,8 @@ pulls anything extra it needs from beads itself.
 After a task returns DONE, review it according to the cadence (hybrid by default — see
 "Review cadence"). Risky tasks are reviewed immediately; the rest are covered by the
 always-run `validate` pass at the end. Only `bd close` a task once its review passes. For each task reviewed per-task, show the
-developer one line (task, final Result after fixes and overrules, blocking count), then the remaining blocking findings in the
-[shared format](../../references/review-findings-format.md).
+developer one line naming the task ID, then the task's merged findings list in its final state and one
+combined closing block, per [Combining results](../../references/review-findings-format.md#combining-results).
 
 ## Review cadence
 

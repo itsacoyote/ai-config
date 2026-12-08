@@ -141,7 +141,7 @@ Output the findings in the shared layout, [`review-findings-format.md`](../../re
 
 ### Step 8 — Propose Patches
 
-For every CRITICAL and HIGH finding, generate a concrete patch:
+For every blocking finding (CRITICAL, HIGH, MEDIUM), generate a concrete patch:
 
 - Show the vulnerable code (before)
 - Show the fixed code (after)
@@ -152,13 +152,15 @@ Treat every blocking finding (CRITICAL, HIGH, MEDIUM, per the format) as a block
 
 ## Severity Guide
 
-| Severity    | Meaning                                         | Example                          |
-| ----------- | ----------------------------------------------- | -------------------------------- |
-| 🔴 CRITICAL | Immediate exploitation risk, data breach likely | SQLi, RCE, auth bypass           |
-| 🟠 HIGH     | Serious vulnerability, exploit path exists      | XSS, IDOR, hardcoded secrets     |
-| 🟡 MEDIUM   | Exploitable with conditions or chaining         | CSRF, open redirect, weak crypto |
-| 🟢 LOW      | Best practice violation, low direct risk        | Verbose errors, missing headers  |
-| ⚪ INFO     | Observation worth noting, not a vulnerability   | Outdated dependency (no CVE)     |
+Emoji: see [`review-findings-format.md`](../../references/review-findings-format.md).
+
+| Severity | Meaning                                         | Example                          |
+| -------- | ----------------------------------------------- | -------------------------------- |
+| CRITICAL | Immediate exploitation risk, data breach likely | SQLi, RCE, auth bypass           |
+| HIGH     | Serious vulnerability, exploit path exists      | XSS, IDOR, hardcoded secrets     |
+| MEDIUM   | Exploitable with conditions or chaining         | CSRF, open redirect, weak crypto |
+| LOW      | Best practice violation, low direct risk        | Verbose errors, missing headers  |
+| INFO     | Observation worth noting, not a vulnerability   | Outdated dependency (no CVE)     |
 
 ## Output Rules
 

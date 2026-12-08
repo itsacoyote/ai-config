@@ -43,6 +43,7 @@ Every review agent returns the [shared findings format](../../references/review-
 - CRITICAL, HIGH, and MEDIUM findings block. LOW and INFO do not; they go in the summary.
 - A round (and the security backstop) passes only on `Result: ✅ Pass`, after overrules.
 - `Result: ⛔ Could not review`, or output with no closing block, never passes. On `STATUS: NEEDS_CONTEXT` or a missing closing block, supply what is missing and re-spawn the agent once; if it happens again, stop and report. On `STATUS: BLOCKED`, stop and report at once.
+- On `STATUS: DONE_WITH_CONCERNS`, read the concern in `Not checked`. If it is correctness-related, address it before the round passes.
 
 ## Round 1 — Senior code review and ponytail review
 
@@ -103,7 +104,7 @@ If that returns nothing, there is nothing extra to assert — proceed. If it ret
 Produce a validation summary in the [shared findings format](../../references/review-findings-format.md):
 
 - One merged findings list across all rounds, renumbered, each header ending with `· <reviewer>`.
-- One combined closing block, built by the [combining rules](../../references/review-findings-format.md#combining-results). It shows the final state of each round: findings that were fixed or overruled stay in the list, marked `(fixed)` or `(overruled)`, and are not listed under `Blocking`.
+- One combined closing block, built by the [combining rules](../../references/review-findings-format.md#combining-results). It shows the final state of each round, with fixed and overruled findings marked per the [final-state rule](../../references/review-findings-format.md#combining-results).
 - Fix-iteration counts per round (Round 1 is shared by both reviewers).
 - The `Overruled:` list, each entry with what overruled it.
 - If the backstop found any `security-sensitive` task, explicit confirmation the independent scan covered it.

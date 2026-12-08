@@ -156,7 +156,9 @@ senior often do too — merge only findings that describe the same problem, as i
 [validate Round 1](../validate/SKILL.md#round-1--senior-code-review-and-ponytail-review)).
 Show one merged numbered list in the shared format, most severe first, renumbered across passes.
 Each header ends with `· <pass>`. End with one combined closing block, as in
-[Combining results](../../references/review-findings-format.md#combining-results).
+[Combining results](../../references/review-findings-format.md#combining-results). Its `Result`
+reads `✅ Pass (can approve)` or `🔴 Changes needed (do not approve)`, per the
+[closing block rules](../../references/review-findings-format.md#closing-block).
 
 Put this fixed line directly above the closing block:
 

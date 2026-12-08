@@ -46,6 +46,8 @@ each read.
 - `qa-review` gaps now carry a severity, which the agent must choose.
 - MEDIUM now blocks in validate's security round, plan-review, and design-review, so those
   rounds may need more fix iterations.
+- LOW and INFO findings no longer block anywhere. Before, validate Round 1 fixed every
+  senior-review finding and Round 4 blocked on every QA gap; LOW-only results now pass.
 - One file to change when the format changes; every agent follows it.
 
 ## Alternatives considered

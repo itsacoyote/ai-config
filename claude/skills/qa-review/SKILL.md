@@ -16,7 +16,7 @@ Changes with no behavior to test (docs, config, pure formatting). Otherwise, if 
 
 ## Review against the spec
 
-Pull the diff and read the spec's user stories and acceptance criteria alongside the test files. Every user-facing behavior the spec promises should have a test proving it works.
+Pull the diff and read the spec's user stories and acceptance criteria alongside the test files. Every user-facing behavior the spec promises should have a test proving it works. With no spec, review against the PR description or the change's stated intent; a missing spec is never `Could not review`.
 
 ## E2E execution (graceful)
 
@@ -57,9 +57,9 @@ Mapping from QA outcome to `Result`:
 
 - Approved (e2e green, absent-and-noted, or not run because CI ran the suites, coverage adequate, no gaps): `✅ Pass`.
 - Gaps: each gap is a finding. `🔴 Changes needed` if any gap is MEDIUM or higher. LOW-only gaps stay findings under `✅ Pass`.
-- Blocked (e2e not green after 3 attempts, or a required runtime is missing): `⛔ Could not review`, with the reason in the `Result` parenthetical and the per-attempt e2e log as an extra. A red e2e is `STATUS: BLOCKED`. A missing runtime or spec is `STATUS: NEEDS_CONTEXT`.
+- Blocked (e2e not green after 3 attempts, or a required runtime is missing): `⛔ Could not review`, with the reason in the `Result` parenthetical and the per-attempt e2e log as an extra. A red e2e is `STATUS: BLOCKED`. A missing runtime is `STATUS: NEEDS_CONTEXT`.
 
-Extra lines above the closing block (both always):
+Extra lines above the closing block (both, on every exit except no behavior to test):
 
 - `E2E: green | absent (noted) | red after N attempts | not run (<why>)`. Use `not run` for a missing runtime, and in a `pr-review` pass where CI ran the suites. The result describes the state after any e2e fix commit.
 - `QA: works | broken | not exercised`. A broken feature is at least HIGH.

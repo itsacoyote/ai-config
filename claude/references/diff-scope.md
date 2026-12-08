@@ -106,7 +106,7 @@ When the dispatch includes a diff scope line, use the pinned range directly:
 
 1. Parse `<base>` and `<head>` from the scope line.
 2. Run `git diff <base>..<head>` (or `--name-only`) — do **not** recompute merge-base.
-3. If the diff is empty, report "nothing to review" and stop.
+3. If the diff is empty, return the closing block with `Result: ⛔ Could not review (nothing to review)` (see [the format](review-findings-format.md#closing-block)) and stop.
 
 The file list in the scope line is a convenience; the agent may re-derive it with
 `--name-only` against the same range if needed.

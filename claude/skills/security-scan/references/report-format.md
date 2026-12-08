@@ -16,7 +16,7 @@ severity with the rest. They have no separate section.
 ## Patch text
 
 Patch text goes in `Fix`. Show the vulnerable line and the fixed line. Give patches for
-CRITICAL and HIGH findings. Never apply a patch in a review.
+blocking (CRITICAL, HIGH, MEDIUM) findings. Never apply a patch in a review.
 
 ## Confidence
 
