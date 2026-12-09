@@ -72,9 +72,11 @@ STATUS: <status from the protocol>
 Rules:
 
 - CRITICAL, HIGH, and MEDIUM findings block. LOW and INFO do not.
-- Findings decide `Pass` or `Changes needed`. If the Result line disagrees, the findings win.
+- Unless `Result` is `Could not review`, it is `🔴 Changes needed` exactly when `Blocking`
+  lists at least one finding, and `✅ Pass` exactly when `Blocking` is `none`.
 - `Could not review` always stands. Findings never turn it into `Pass`.
-- A gate passes only on `Result: ✅ Pass`.
+- A gate passes only on `Pass` as decided in
+  [Reading a closing block](#reading-a-closing-block).
 - `STATUS:` is the last line. Nothing follows it.
 - Choose the status:
   - `DONE`: `Pass` or `Changes needed`, with no other concern.
@@ -95,12 +97,54 @@ Rules:
   `🔴 Changes needed (do not approve)`, or `⛔ Could not review (<reason>) (do not approve yet)`.
   The approval decision stays with the developer.
 
+## Reading a closing block
+
+This section is for the orchestrator that reads agent output. Agents never print the
+`Result corrected:` line.
+
+- Handle `Could not review` and a missing closing block first, by the Closing block rules.
+- Mismatch check, on each agent's output, before merging:
+  - The agent's blocking set is every finding whose header severity word blocks, plus every
+    finding its `Blocking` line names. Which words block is set by the Closing block rules.
+    A header with no recognised severity word counts as blocking.
+  - A `Blocking` entry matches a finding header by number only. An entry whose number has no
+    finding header makes the closing block malformed. Treat it as missing.
+  - If the set is empty and `Result` says `Changes needed`, or the set is not empty and
+    `Result` says `Pass`, show one line: `Result corrected: <agent> wrote <X>, findings say <Y>`.
+    It names the agent and the two results only.
+  - Place it above the round's closing block, before any other fixed line there (for example
+    pr-review's `QA:`). Keep it in the final-state summary.
+  - With one reviewer and no combined block shown (for example autorun's plan-review triage),
+    put it in the step's report to the developer, or in the run summary under autorun.
+  - Never post it to a PR.
+- Gate decision, on each agent's latest output in the round, after overrules:
+  - `Changes needed` exactly when the round's list holds a blocking finding that is not
+    overruled. Otherwise `Pass`.
+  - The round's blocking findings are every finding in an agent's blocking set, plus any
+    blocking-severity finding the orchestrator adds itself (for example pr-review's
+    developer-observed `broken`).
+  - A finding counts as overruled only when the skill's own written rule sets it aside, with
+    the reason recorded (for example a point the existing PR discussion already settled). A
+    finding skipped only because another reviewer already raised it is not overruled. It
+    still blocks the result, but it is not posted again.
+  - A finding counts as fixed only when a re-run reviewer's latest output no longer raises it.
+    The reviewer is a re-spawned agent or a re-invoked in-session skill.
+  - The orchestrator's `(fixed)` mark is for summaries. It never passes a gate.
+  - The `Result` line alone never decides.
+  - With one reviewer, the round is that reviewer's latest output.
+  - An overrule is never a mismatch.
+- Extra-line checks still apply on top of the decision. For example plan-review's
+  `Re-Define: yes` still stops the run, and qa-review's `E2E:` line is still checked.
+
 ## Combining results
 
 An orchestrator that runs several reviewers shows one combined result per round.
 
+- Run the mismatch check from [Reading a closing block](#reading-a-closing-block) on each
+  agent's output.
 - One merged findings list, renumbered. A header may end with `· <reviewer>`.
-- `Result` precedence: `Could not review`, then `Changes needed`, then `Pass`.
+- `Result` precedence: `Could not review` from any agent comes first. Otherwise `Changes needed`
+  or `Pass` comes from the gate decision, not from the agents' own results.
 - `Not checked` is the union, each entry prefixed with the reviewer name.
 - `STATUS` is the worst agent status, in this order: `DONE` < `DONE_WITH_CONCERNS` <
   `NEEDS_CONTEXT` < `BLOCKED`.
@@ -108,8 +152,11 @@ An orchestrator that runs several reviewers shows one combined result per round.
 
 Any combined result (a round, or the final-state summary after fix rounds) keeps fixed and
 overruled findings in the list and ends each one's header with `(fixed)` or `(overruled)`. A
-marked finding is listed in neither `Blocking` nor `Not blocking`, and the rule "the findings
-win" does not count it.
+finding is marked `(fixed)` only when it counts as fixed under
+[Reading a closing block](#reading-a-closing-block).
+An `(overruled)` or `(fixed)` finding is listed in neither `Blocking` nor `Not blocking`. A fix
+not yet re-reviewed is not marked and stays in `Blocking`, so the combined block keeps the
+Result and Blocking rule.
 
 ## CI
 
