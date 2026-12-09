@@ -13,7 +13,7 @@ vulnerabilities that pattern-matching tools miss.
 
 Use this skill to audit code for security vulnerabilities. It runs in two modes:
 
-- **Review mode (default)** — scans the changes in the current branch (the diff), a specified path, or the whole project, and outputs a structured findings report with proposed patches for CRITICAL/HIGH issues.
+- **Review mode (default)** — scans the changes in the current branch (the diff), a specified path, or the whole project, and outputs a structured findings report with proposed patches for blocking (CRITICAL, HIGH, MEDIUM) issues.
 - **Advisory mode** — for a security-sensitive feature (auth, payments, file uploads, access control), run it *before* writing code to surface the constraints and patterns to follow. With no diff yet, the output is a checklist of concerns to keep in mind, not a verdict on code that doesn't exist.
 
 Invoke it directly to:
@@ -34,7 +34,7 @@ Unlike traditional static analysis tools that match patterns, this skill:
 2. **Traces across files** — following how user input moves through your application
 3. **Self-verifies findings** — re-examines each result to filter false positives
 4. **Assigns severity ratings** — CRITICAL / HIGH / MEDIUM / LOW / INFO
-5. **Proposes targeted patches** — every CRITICAL and HIGH finding includes a concrete, ready-to-apply fix
+5. **Proposes targeted patches** — every blocking (CRITICAL, HIGH, MEDIUM) finding includes a concrete, ready-to-apply fix
 
 ## Execution Workflow
 
@@ -137,37 +137,39 @@ For EACH finding:
 
 ### Step 7 — Generate Security Report
 
-Output the full report in the format defined in `references/report-format.md`.
+Output the findings in the shared layout, [`review-findings-format.md`](../../references/review-findings-format.md), ordered by severity. Security-specific guidance is in `references/report-format.md`.
 
 ### Step 8 — Propose Patches
 
-For every CRITICAL and HIGH finding, generate a concrete patch:
+For every blocking finding (CRITICAL, HIGH, MEDIUM), generate a concrete patch:
 
 - Show the vulnerable code (before)
 - Show the fixed code (after)
 - Explain what changed and why
 - Preserve the original code style, variable names, and structure
 
-Treat every CRITICAL and HIGH finding as a blocker: apply the fix (or get it applied) before the change ships, then re-scan to confirm it's resolved.
+Treat every blocking finding (CRITICAL, HIGH, MEDIUM, per the format) as a blocker: apply the fix (or get it applied) before the change ships, then re-scan to confirm it's resolved.
 
 ## Severity Guide
 
-| Severity    | Meaning                                         | Example                          |
-| ----------- | ----------------------------------------------- | -------------------------------- |
-| 🔴 CRITICAL | Immediate exploitation risk, data breach likely | SQLi, RCE, auth bypass           |
-| 🟠 HIGH     | Serious vulnerability, exploit path exists      | XSS, IDOR, hardcoded secrets     |
-| 🟡 MEDIUM   | Exploitable with conditions or chaining         | CSRF, open redirect, weak crypto |
-| 🔵 LOW      | Best practice violation, low direct risk        | Verbose errors, missing headers  |
-| ⚪ INFO     | Observation worth noting, not a vulnerability   | Outdated dependency (no CVE)     |
+Emoji: see [`review-findings-format.md`](../../references/review-findings-format.md).
+
+| Severity | Meaning                                         | Example                          |
+| -------- | ----------------------------------------------- | -------------------------------- |
+| CRITICAL | Immediate exploitation risk, data breach likely | SQLi, RCE, auth bypass           |
+| HIGH     | Serious vulnerability, exploit path exists      | XSS, IDOR, hardcoded secrets     |
+| MEDIUM   | Exploitable with conditions or chaining         | CSRF, open redirect, weak crypto |
+| LOW      | Best practice violation, low direct risk        | Verbose errors, missing headers  |
+| INFO     | Observation worth noting, not a vulnerability   | Outdated dependency (no CVE)     |
 
 ## Output Rules
 
-- **Always** produce a findings summary table first (counts by severity)
-- **Always** include a confidence rating per finding (High / Medium / Low)
-- **Group findings** by category, not by file
-- **Be specific** — include file path, line number, and the exact vulnerable code snippet
-- **Explain the risk** in plain English — what could an attacker do with this?
-- If the scanned scope is clean, say so clearly: "No vulnerabilities found" with what was scanned
+- **Order findings by severity**, most severe first, in the layout of [`review-findings-format.md`](../../references/review-findings-format.md)
+- **Fold confidence into Impact** when it is not high (what you could not trace)
+- **Be specific** — one repo-relative `path:line` and the exact vulnerable code in `What`
+- **Explain the risk** in `Impact`, in plain English — what could an attacker do with this?
+- Review mode ends with the closing block from the format. Advisory mode is not a review: output the checklist with no closing block.
+- If the scanned scope is clean, use the format's no-findings shape and say what was scanned
 - Structure findings so they're easy to act on (and slot cleanly into a review or PR comment if one is being written)
 
 ## Reference Files
@@ -182,5 +184,5 @@ For detailed detection guidance, load the following reference files as needed:
   - Search patterns: `Express`, `React`, `Next.js`, `Rails`
 - `references/vulnerable-packages.md` — Curated CVE watchlist for npm and Rubygems
   - Search patterns: `lodash`, `axios`, `jsonwebtoken`, `nokogiri`, `CVE`
-- `references/report-format.md` — Structured output template for security reports with finding cards, dependency audit, secrets scan, and patch proposal formatting
+- `references/report-format.md` — Security-specific guidance for the shared findings format: dependency and secrets findings, patch text, confidence
   - Search patterns: `report`, `format`, `template`, `finding`, `patch`, `summary`, `confidence`

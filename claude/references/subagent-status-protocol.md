@@ -7,9 +7,10 @@ anything. So a subagent **never hangs and never asks**: it finishes its turn wit
 statuses below, and the orchestrator (the only party that talks to the human) decides what
 happens next.
 
-This is the protocol for *work* subagents. Reviewer subagents keep their own verdicts —
-`senior-review` returns *approved / findings*, `qa-review` returns *Approved / Gaps /
-Blocked* — see those skills. The orchestrator maps all of them to the same response logic.
+This is the protocol for *work* subagents. Reviewer subagents return the shared format in
+[`review-findings-format.md`](review-findings-format.md); the `STATUS:` line that ends it is
+this protocol. The Return shape below does not apply to them: a reviewer puts its reason in
+`Result:`, and `STATUS:` is its last line, with no `Summary:` or `Reason:` after it.
 
 ## The statuses
 

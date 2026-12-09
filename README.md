@@ -135,9 +135,9 @@ Thin wrappers that run a review skill in an **isolated context** — the value i
 
 | Agent | |
 |-------|--|
-| `plan-review` | Runs the `plan-review` skill; staff-engineer design review of the spec + plan before implementation — returns a severity-gated verdict, never writes code or edits the plan |
+| `plan-review` | Runs the `plan-review` skill; staff-engineer design review of the spec + plan before implementation — returns findings in the shared format, never writes code or edits the plan |
 | `senior-review` | Runs the `senior-review` skill; returns findings, doesn't change code |
-| `efficiency-review` | Runs the `efficiency-review` skill (Sonnet); cheap read-only YAGNI/simplification pass — returns a verdict, never edits code |
+| `efficiency-review` | Runs the `efficiency-review` skill (Sonnet); cheap read-only YAGNI/simplification pass — returns findings in the shared format, never edits code |
 | `ponytail-review` | Runs the `ponytail-review` skill (Sonnet); read-only review in local or PR mode, used as the per-task check, a `validate` Round 1 reviewer, and a `pr-review` pass — returns findings, never edits code |
 | `security-scan` | Runs the `security-scan` skill (Opus); read-only Validate-context security pass over the branch diff — returns findings with suggested patches, never edits or commits (sibling of `pr-security`, which is PR-diff-scoped) |
 | `design-review` | Runs the `design-review` skill; the conditional frontend/UX/a11y pass for `validate` and `pr-review` — returns findings, never edits code |
@@ -149,7 +149,7 @@ Thin wrappers that run a review skill in an **isolated context** — the value i
 | `research-libraries` | Read-only Research lens: surveys the external library and API landscape (conditional — run only when the feature involves a third-party tool or API) |
 | `research-history` | Read-only Research lens: surfaces prior art, past attempts, and historical decisions from git history (ask-first — run only when the orchestrator requests it) |
 | `pr-context` | Read-only PR-review orientation pass (spawned by `pr-review`); surveys the touched code area and returns a brief the other passes build on — never edits |
-| `pr-security` | Read-only PR-review security pass (spawned by `pr-review`); audits the diff for vulnerabilities and returns findings with suggested comment text — never patches or posts |
+| `pr-security` | Read-only PR-review security pass (spawned by `pr-review`); audits the diff for vulnerabilities and returns findings with a `Comment` per finding — never patches or posts |
 | `pr-tests` | Read-only PR-review test-quality pass (spawned by `pr-review`); checks whether changed behavior is meaningfully covered and returns findings — never runs, edits, or commits tests |
 
 ---
@@ -174,7 +174,8 @@ Shared knowledge in [`claude/references/`](claude/references) that skills point 
 |-----------|---------|
 | `beads.md` | every workflow skill (the beads-required tracking contract, including the canonical label registry — `security-sensitive`, `risk:review-per-task`, `finding:<lens>`, `gap`, `wayfinder:*`) |
 | `diff-scope.md` | the review agents + `validate`/`autorun` (how a spawner pins the change-under-review and passes it to reviewers) |
-| `review-agent-contract.md` | the seven review agents (`security-scan`, `senior-review`, `efficiency-review`, `ponytail-review`, `qa-review`, `design-review`, `plan-review`) — the shared read-only/return-status contract; return shape stays agent-specific |
+| `review-agent-contract.md` | the review agents (`security-scan`, `senior-review`, `efficiency-review`, `ponytail-review`, `qa-review`, `design-review`, `plan-review`, `pr-security`, `pr-tests`) — the shared read-only/return-status contract; the output layout is in `review-findings-format.md` |
+| `review-findings-format.md` | the 9 review agents + `validate`, `pr-review`, `autorun`, `incremental-implementation` (the one layout for findings and the closing `Result` block) |
 | `testing-patterns.md` | `writing-tests` |
 | `accessibility-checklist.md`, `performance-checklist.md` | `frontend-ui-engineering` |
 | `security-checklist.md` | `security-and-hardening` (quick-ref; the canonical preventive inventory lives in the `security-and-hardening` skill, detective signals in `security-scan`) |

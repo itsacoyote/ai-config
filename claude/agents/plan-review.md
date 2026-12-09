@@ -25,21 +25,20 @@ Per [`doubt-driven-development`](../skills/doubt-driven-development/SKILL.md): *
 
 ## Review
 
-Follow the `plan-review` skill end to end — its seven named areas (approach soundness & simplicity, decomposition & boundaries, interfaces, reuse & duplication, risk, spec alignment, sequencing & dependencies), worked as distinct passes, and its severity-gated verdict. On a trivial change with no real design to review, no-op rather than manufacturing findings.
+Follow the `plan-review` skill end to end — its seven named areas (approach soundness & simplicity, decomposition & boundaries, interfaces, reuse & duplication, risk, spec alignment, sequencing & dependencies), worked as distinct passes, and its severity grading. On a trivial change with no real design to review, return `Result: ✅ Pass` with the reason in `Not checked` rather than manufacturing findings. If there is no spec or plan to review, return the closing block with `Result: ⛔ Could not review (nothing to review)`.
 
 ## Return
 
-Return the skill's verdict verbatim: either **"Plan review approved"** (with a one–two sentence summary of what was reviewed and why it stands), or the ordered findings list (severity / where / what / fix), **blockers first**.
+Read the format file the caller passed (else `~/.claude/references/review-findings-format.md`) before writing output. Return the layout in [`../references/review-findings-format.md`](../references/review-findings-format.md).
 
-**Distinctly surface the remediation path**, since the route back differs:
+Add one extra line directly above the closing block: `Re-Define: yes (finding N)` or `Re-Define: no`. Finding N must be CRITICAL, HIGH, or MEDIUM, so it is listed under `Blocking`. A `Pass` result writes `Re-Define: no`; a `Could not review` result omits the line. The route back differs:
 
-- **Wrong approach → back to Define.** When the *approach itself* is wrong — the plan faithfully implements a flawed premise that revising the plan can't fix — call it out explicitly as a **re-Define escalation**, not just another HIGH. This signals the orchestrator to route it to an **exception-stop** (the human decides) rather than into the in-plan revise-and-re-review loop.
-- **In-plan fix.** The approach is sound but the plan has gaps (a missing task, a leaky interface, wrong sequencing). The default path — revised within the plan and re-reviewed.
+- **Wrong approach → back to Define.** The *approach itself* is wrong: the plan faithfully implements a flawed premise that revising the plan can't fix. Write `Re-Define: yes (finding N)`. This forces `Result: 🔴 Changes needed`. It tells the orchestrator to stop for the human instead of running the in-plan revise-and-re-review loop.
+- **In-plan fix.** The approach is sound but the plan has gaps (a missing task, a leaky interface, wrong sequencing). Write `Re-Define: no`. The plan is revised and re-reviewed.
 
 Posture, severity vocab, beads, and status protocol baseline: see [`../references/review-agent-contract.md`](../references/review-agent-contract.md).
 
 Deviations for this agent:
 
-- **Verdict verbatim:** return exactly **"Plan review approved"** or the ordered findings list — do not rewrite or summarize the verdict shape.
-- **Re-Define escalation path:** when the approach itself is wrong (not just a gap), call it out as a **re-Define escalation** (not just a HIGH finding) so the orchestrator routes to an exception-stop rather than in-plan revision.
+- **Re-Define line:** required, as described in Return.
 - **Contractual read-only posture:** this agent does not write code, edit the plan, commit, or push. The read-only posture is contractual (not tool-locked), consistent with `senior-review` and `design-review`. The orchestrator owns the plan revisions and the beads lifecycle.

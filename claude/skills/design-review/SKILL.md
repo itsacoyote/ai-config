@@ -25,7 +25,7 @@ git diff --name-only <base>..<head> \
   | grep -iE '\.(tsx|jsx|vue|svelte|css|scss|less|html|hbs|ejs|astro)$'
 ```
 
-If nothing matches, **no-op**: report "No frontend changes — nothing to review" and stop. This is not a failure and **never blocks** — it's the correct outcome for a backend-only change.
+If nothing matches, **no-op**: return `Result: ✅ Pass` with "no frontend changes" in `Not checked`, and stop. This is not a failure and **never blocks** — it's the correct outcome for a backend-only change.
 
 ## Scope
 
@@ -47,7 +47,7 @@ This skill supports **two modes**, and the **caller sets the default** — the s
 - no browser MCP is configured (neither the Chrome DevTools MCP nor Playwright),
 - static-only was requested by the caller.
 
-When you fall back, **say so** in the verdict ("reviewed statically; runtime checks not run because …") so the reader knows contrast/focus-order were not verified live. **Never block on the absence of runtime.**
+When you fall back, **say so** in `Not checked` ("reviewed statically; runtime checks not run because …") so the reader knows contrast/focus-order were not verified live. **Never block on the absence of runtime.**
 
 ## The six review areas
 
@@ -92,28 +92,22 @@ Review where state lives and how it moves:
 
 Set the bar **adaptively**:
 - If the project defines an a11y standard — a dedicated a11y doc, or an a11y section in `DESIGN.md` — review **against that**.
-- Otherwise, review against **baseline WCAG 2.1 AA** using [`claude/references/accessibility-checklist.md`](../../references/accessibility-checklist.md), and **note the absence** of a project standard in the verdict (an INFO-level finding — the project has no documented a11y bar).
+- Otherwise, review against **baseline WCAG 2.1 AA** using [`claude/references/accessibility-checklist.md`](../../references/accessibility-checklist.md), and **file an INFO finding** for the absence of a project standard (the project has no documented a11y bar).
 
 Check keyboard navigation and focus management, ARIA/labels, contrast, and that color isn't the sole carrier of meaning. In **runtime mode**, verify focus order, computed contrast, and the accessibility tree against the live page rather than inferring from markup.
 
-## Severity-gated verdict
+## Severity grading
 
-Grade every finding with exactly one of `CRITICAL` / `HIGH` / `MEDIUM` / `LOW` / `INFO` (the shared vocabulary — don't invent labels).
+Grade every finding with exactly one of `CRITICAL` / `HIGH` / `MEDIUM` / `LOW` / `INFO` (the shared vocabulary — don't invent labels). MEDIUM and above block under the shared rule.
 
-**Block on:**
+**Grade at least `MEDIUM`** (so they block):
 - **accessibility violations** (against the adaptive bar),
-- **component duplication / missed reuse**,
+- **component duplication / missed reuse** where a shared component already does the same job (a trivial one-line near-duplicate is LOW),
 - **broken cross-component state or data flow** (wrong state location causing bugs, server data mirrored into client state going stale, prop-drilling that breaks on refactor).
 
-**Advisory** (don't block): subjective visual polish, minor spacing/typography taste, "could be nicer" — flag as LOW/INFO so the author can choose.
+**Advisory** (LOW/INFO, don't block): subjective visual polish, minor spacing/typography taste, "could be nicer" — flag as LOW/INFO so the author can choose.
 
-**Output one of:**
-- **"Design review approved"** — one or two sentences on what was reviewed and held up (note if it was static-only).
-- An **ordered findings list** (blockers first), each with:
-  - **Severity** — one of the five labels
-  - **Where** — file, component, line if determinable
-  - **What** — the precise problem
-  - **Fix** — exactly what to change, not a vague suggestion
+**Output** follows [`review-findings-format.md`](../../references/review-findings-format.md). Blockers first. A runtime finding may use a URL or screen as its location.
 
 File an issue per unresolved finding linked to the feature epic/task, labelled `finding:design` (see the labels registry in [`claude/references/beads.md`](../../references/beads.md)).
 
@@ -134,4 +128,4 @@ This skill **reports findings; it never edits, commits, or pushes code.** Runnin
 
 ## Non-negotiables
 
-Do not approve a frontend change with accessibility violations, duplicated/missed-reuse components, or broken cross-component state/data flow. Do not block on subjective polish — flag it advisory. Do not edit code. Use the fixed severity vocabulary. When runtime can't run, fall back to static and say so — never hard-fail.
+Do not return `Pass` for a frontend change with accessibility violations, missed reuse of an existing shared component (graded MEDIUM or higher), or broken cross-component state/data flow. Do not block on subjective polish — flag it advisory. Do not edit code. Use the fixed severity vocabulary. When runtime can't run, fall back to static and say so — never hard-fail.

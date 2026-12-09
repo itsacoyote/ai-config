@@ -12,7 +12,7 @@ This is the **pre-build mirror of [`validate`](../validate/SKILL.md)**. Validate
 
 ## When NOT to use
 
-- **Trivial changes with no real design to review** — a typo, a copy tweak, a config bump, a one-file fix. No architecture, no decomposition, nothing to tear into. No-op rather than manufacturing findings.
+- **Trivial changes with no real design to review** — a typo, a copy tweak, a config bump, a one-file fix. No architecture, no decomposition, nothing to tear into. Return `Result: ✅ Pass` with the reason in `Not checked` rather than manufacturing findings.
 - **Ad-hoc, per-decision doubt** mid-work → use [`doubt-driven-development`](../doubt-driven-development/SKILL.md). Plan-review is a named gate over the *whole* spec+plan; doubt-driven cross-examines a *single* decision in flight.
 - **Post-build code review** → use [`validate`](../validate/SKILL.md) / [`senior-review`](../senior-review/SKILL.md). Those judge the diff after it's built.
 
@@ -52,22 +52,17 @@ A plan reviewed only against itself misses the half of the flaws that live in th
 
 ## Verdict — severity-gated
 
-**If the plan holds up**, state **"Plan review approved"** with one or two sentences on what was reviewed and why it stands.
+Output follows [`review-findings-format.md`](../../references/review-findings-format.md). The location is a spec requirement, a task bead ID, or a file-map entry. A `Fix:` is exactly what to change in the plan (not "consider revisiting").
 
-**Otherwise**, output an ordered findings list (most severe first), each with:
+**Block** (CRITICAL/HIGH/MEDIUM) on: a spec requirement with no covering task, a fundamentally wrong or over-engineered approach, broken decomposition or leaky interfaces, an unmitigated high risk. `MEDIUM` means a real plan gap that must be fixed before Implement. **Advise** (LOW/INFO) on polish — naming, minor sequencing, nice-to-have reuse. Use the fixed vocabulary; don't invent labels.
 
-- **Severity** — exactly one of `CRITICAL` / `HIGH` / `MEDIUM` / `LOW` / `INFO`.
-- **Where** — the spec requirement, task, or file-map entry.
-- **What** — the precise design problem.
-- **Fix** — exactly what to change in the plan (not "consider revisiting").
-
-**Block** (CRITICAL/HIGH) on: a spec requirement with no covering task, a fundamentally wrong or over-engineered approach, broken decomposition or leaky interfaces, an unmitigated high risk. **Advise** (MEDIUM/LOW/INFO) on polish — naming, minor sequencing, nice-to-have reuse. Use the fixed vocabulary; don't invent labels.
+**Required extra line**, directly above the closing block: `Re-Define: yes (finding N)` or `Re-Define: no`. `yes` forces `Result: 🔴 Changes needed`. Finding N must be CRITICAL, HIGH, or MEDIUM, so it is listed under `Blocking`. A `Pass` result writes `Re-Define: no`; a `Could not review` result omits the line.
 
 ### Two remediation paths — flag them distinctly
 
 A finding's severity isn't enough; the **path back differs**, so mark it:
 
-- **Wrong approach → back to Define.** The plan faithfully implements a flawed premise — the *approach itself* is wrong. Revising the plan can't fix it; the work has to return to Define. Call this out explicitly as a **re-Define escalation** (under `autorun` it's an exception-stop to the human; both human gates stay intact). Do not bury it as just another HIGH.
+- **Wrong approach → back to Define.** The plan faithfully implements a flawed premise — the *approach itself* is wrong. Revising the plan can't fix it; the work has to return to Define. Mark it `Re-Define: yes (finding N)` (under `autorun` it's an exception-stop to the human; both human gates stay intact). Do not bury it as just another HIGH.
 - **In-plan fix.** The approach is sound but the plan has gaps — a missing task, a leaky interface, wrong sequencing. These are revised *within the plan* and re-reviewed. The default path.
 
 Conflating the two sends fixable plans back to Define and sends doomed approaches into a revise-and-re-review loop that can never converge. Keep them separate.
@@ -77,8 +72,8 @@ File an issue per unresolved finding linked to the feature epic/task, labelled `
 ## Red flags in your own review
 
 - Opening with praise and softening the problems — that's the balanced-report default this skill overrides.
-- Approving a plan with a spec requirement you never mapped to a task.
+- Returning `Result: ✅ Pass` with a spec requirement you never mapped to a task.
 - Reviewing the plan only against itself, never opening the codebase.
 - Filing an in-plan fix when the *approach* is wrong (or escalating to re-Define when a task tweak would do).
-- Manufacturing findings on a trivial change instead of no-opping.
+- Manufacturing findings on a trivial change instead of returning `Pass` with the reason in `Not checked`.
 - Editing the plan or writing code "to show what you mean" — you report, you don't act.

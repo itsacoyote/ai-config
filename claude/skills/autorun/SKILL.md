@@ -1,6 +1,6 @@
 ---
 name: autorun
-description: Use after Define to carry an approved spec through Research → Plan → Implement → Validate → Document to a ready-for-review PR — supervised but not re-steered. Implements one task at a time in fresh subagents with permissions enforced; stops at the PR and never merges or approves. Run from the main session.
+description: Use after Define to carry an approved spec through Research → Plan → Implement → Validate → Document to a ready-for-review PR — supervised but not re-steered. Implements one task at a time in fresh subagents with permissions enforced; stops at the PR and never merges or submits an approving review. Run from the main session.
 disable-model-invocation: true
 allowed-tools: Read Bash(*) Agent
 ---
@@ -74,14 +74,16 @@ written. It reads the spec from the epic and the tasks / file map from its child
 This is the pre-build mirror of `validate`:
 **autonomous, not a third human gate.**
 
-Triage the returned verdict:
+Dispatch it with the format path
+`${CLAUDE_SKILL_DIR}/../../references/review-findings-format.md`. Triage its closing block (gate
+rule: [validate](../validate/SKILL.md#review-format-and-gate-rule)):
 
-- **Approved (or only trivial findings)** → proceed to the implement loop.
-- **Actionable in-plan findings** (a missing task, a leaky interface, wrong sequencing) → **you
-  revise the plan** — adjust the beads tasks / file map (you own the beads lifecycle) — and
+- **`Result: ✅ Pass`** → proceed to the implement loop.
+- **`Result: ⛔ Could not review`**, or `Changes needed` with no `Re-Define:` line → follow validate's gate rule (treat a missing line like a missing closing block). Do not proceed.
+- **`Result: 🔴 Changes needed` with `Re-Define: no`** (a missing task, a leaky interface, wrong
+  sequencing) → **you revise the plan** — adjust the beads tasks / file map (you own the beads lifecycle) — and
   re-spawn `plan-review`. **Bounded to 3 iterations, same stop rule as Validate.**
-- **A "wrong approach → back to Define" escalation, or unresolved substantive findings after 3
-  iterations** → **exception-stop** (see below): halt and surface to the human. This is the
+- **`Re-Define: yes`, or still `Changes needed` after 3 iterations** → **exception-stop** (see below): halt and surface to the human. This is the
   existing safety-halt, **not** a new routine human gate — revising the plan can't fix a flawed
   premise, so the human decides.
 
@@ -131,7 +133,9 @@ pulls anything extra it needs from beads itself.
 
 After a task returns DONE, review it according to the cadence (hybrid by default — see
 "Review cadence"). Risky tasks are reviewed immediately; the rest are covered by the
-always-run `validate` pass at the end. Only `bd close` a task once its review passes.
+always-run `validate` pass at the end. Only `bd close` a task once its review passes. For each task reviewed per-task, show the
+developer one line naming the task ID, then the task's merged findings list in its final state and one
+combined closing block, per [Combining results](../../references/review-findings-format.md#combining-results).
 
 ## Review cadence
 
@@ -168,6 +172,10 @@ returned DONE_WITH_CONCERNS, or it touched more than its file-map slice).
   components/markup/styles), apply fixes, re-review, **bounded to 3 iterations**. Don't
   `bd close` the task until its review passes.
 
+  A task passes when its combined `Result: ✅ Pass` holds after overrules. Handle `Could not review`
+  and each `STATUS:` per [validate's gate rule](../validate/SKILL.md#review-format-and-gate-rule).
+  Include the format path
+  `${CLAUDE_SKILL_DIR}/../../references/review-findings-format.md` in every reviewer dispatch.
   Apply the merge and overrule rules of
   [validate Round 1](../validate/SKILL.md#round-1--senior-code-review-and-ponytail-review)
   to the per-task findings. The overrule rule applies even when `ponytail-review` runs alone.
@@ -198,7 +206,7 @@ user names models at launch, use those.
 An exception-stop is a **safety halt** that hands control back to the human mid-run — distinct
 from the two gates. Stop and surface — don't grind or guess — when:
 
-- `plan-review` returns a **"wrong approach → back to Define"** escalation, or its findings are
+- `plan-review` returns `Re-Define: yes`, or its findings are
   still unresolved after the bounded revise-and-re-review cycles (3, same rule as `validate`),
 - a task's review still fails after the bounded fix cycles (3, per `validate`),
 - the implementer returns **BLOCKED**, or

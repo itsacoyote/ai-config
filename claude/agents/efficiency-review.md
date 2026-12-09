@@ -17,7 +17,7 @@ A thin wrapper around the `efficiency-review` skill, run in a fresh context for 
    ```bash
    git diff HEAD
    ```
-2. If the diff is empty, stop and report "nothing to review."
+2. If the diff is empty, stop and return the closing block with `Result: ⛔ Could not review (nothing to review)`.
 
 ## Review
 
@@ -27,6 +27,6 @@ Stay strictly within the passed scope — do not wander into unrelated files.
 
 ## Return
 
-Return the skill's verdict: either "Efficiency review approved" (with a one–two sentence summary of what was reviewed and why it holds up), or the ordered findings list (severity / where / what / fix).
+Read the format file the caller passed (else `~/.claude/references/review-findings-format.md`) before writing output. Return the layout in [`../references/review-findings-format.md`](../references/review-findings-format.md).
 
 Posture, severity vocab, beads, and status protocol: see [`../references/review-agent-contract.md`](../references/review-agent-contract.md).

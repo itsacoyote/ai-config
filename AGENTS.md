@@ -75,7 +75,8 @@ When creating or editing skills, follow the `writing-skills` skill, and:
   shortcut reading the body.
 - **Single source of truth.** Don't restate shared facts across skills — put them in one
   place and link. The conventional-commit type list is canonical in `git-commit`; the
-  beads model is canonical in `claude/references/beads.md`; shared checklists live in
+  beads model is canonical in `claude/references/beads.md`; the review output layout is
+  canonical in `claude/references/review-findings-format.md`; shared checklists live in
   `claude/references/`.
 - **Cross-link at boundaries** rather than duplicating. Skills that meet (e.g. design vs.
   implementation, discover vs. prescribe) point to each other instead of overlapping.
