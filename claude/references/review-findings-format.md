@@ -122,8 +122,10 @@ This section is for the orchestrator that reads agent output. Agents do not prin
   - The round's blocking findings are every finding in an agent's blocking set, plus any
     blocking-severity finding the orchestrator adds itself (for example pr-review's
     developer-observed `broken`).
-  - A finding the orchestrator's skill sets aside with a recorded reason counts as overruled
-    (for example pr-review's "already raised / cleared" note).
+  - A finding counts as overruled only when the skill's own written rule sets it aside, with
+    the reason recorded (for example a point the existing PR discussion already settled). A
+    finding skipped only because another reviewer already raised it is not overruled. It
+    still blocks.
   - A finding counts as fixed only when a re-run reviewer's latest output no longer raises it.
     The reviewer is a re-spawned agent or a re-invoked in-session skill.
   - The orchestrator's `(fixed)` mark is for summaries. It never passes a gate.
@@ -150,7 +152,8 @@ An orchestrator that runs several reviewers shows one combined result per round.
 Any combined result (a round, or the final-state summary after fix rounds) keeps fixed and
 overruled findings in the list and ends each one's header with `(fixed)` or `(overruled)`. A
 finding is marked `(fixed)` only when it counts as fixed under
-[Reading a closing block](#reading-a-closing-block). An `(overruled)` or `(fixed)` finding is listed in neither `Blocking` nor `Not blocking`. A fix
+[Reading a closing block](#reading-a-closing-block).
+An `(overruled)` or `(fixed)` finding is listed in neither `Blocking` nor `Not blocking`. A fix
 not yet re-reviewed is not marked and stays in `Blocking`, so the combined block keeps the
 Result and Blocking rule.
 
