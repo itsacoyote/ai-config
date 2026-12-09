@@ -72,8 +72,8 @@ STATUS: <status from the protocol>
 Rules:
 
 - CRITICAL, HIGH, and MEDIUM findings block. LOW and INFO do not.
-- `Result` is `🔴 Changes needed` exactly when `Blocking` lists at least one finding. It is
-  `✅ Pass` exactly when `Blocking` is `none`.
+- Unless `Result` is `Could not review`, it is `🔴 Changes needed` exactly when `Blocking`
+  lists at least one finding, and `✅ Pass` exactly when `Blocking` is `none`.
 - `Could not review` always stands. Findings never turn it into `Pass`.
 - A gate passes only on `Pass` as decided in
   [Reading a closing block](#reading-a-closing-block).
@@ -106,8 +106,8 @@ This section is for the orchestrator that reads agent output. Agents do not prin
   - The agent's blocking set is every finding whose header severity word blocks, plus every
     finding its `Blocking` line names. Which words block is set by the Closing block rules.
     A header with no recognised severity word counts as blocking.
-  - A `Blocking` entry with no matching finding header makes the closing block malformed.
-    Treat it as missing.
+  - A `Blocking` entry matches a finding header by number only. An entry whose number has no
+    finding header makes the closing block malformed. Treat it as missing.
   - If the set is empty and `Result` says `Changes needed`, or the set is not empty and
     `Result` says `Pass`, show one line: `Result corrected: <agent> wrote <X>, findings say <Y>`.
     It names the agent and the two results only.
@@ -117,8 +117,13 @@ This section is for the orchestrator that reads agent output. Agents do not prin
     put it in the step's report to the developer, or in the run summary under autorun.
   - Never post it to a PR.
 - Gate decision, on each agent's latest output in the round, after overrules:
-  - `Changes needed` exactly when a finding in any agent's blocking set is not overruled.
-    Otherwise `Pass`.
+  - `Changes needed` exactly when the round's list holds a blocking finding that is not
+    overruled. Otherwise `Pass`.
+  - The round's blocking findings are every finding in an agent's blocking set, plus any
+    blocking-severity finding the orchestrator adds itself (for example pr-review's
+    developer-observed `broken`).
+  - A finding the orchestrator's skill sets aside with a recorded reason counts as overruled
+    (for example pr-review's "already raised / cleared" note).
   - A finding counts as fixed only when a re-run reviewer's latest output no longer raises it.
     The reviewer is a re-spawned agent or a re-invoked in-session skill.
   - The orchestrator's `(fixed)` mark is for summaries. It never passes a gate.
@@ -144,8 +149,8 @@ An orchestrator that runs several reviewers shows one combined result per round.
 
 Any combined result (a round, or the final-state summary after fix rounds) keeps fixed and
 overruled findings in the list and ends each one's header with `(fixed)` or `(overruled)`. A
-finding is marked `(fixed)` only after a re-run reviewer's latest output no longer raises it.
-An `(overruled)` or `(fixed)` finding is listed in neither `Blocking` nor `Not blocking`. A fix
+finding is marked `(fixed)` only when it counts as fixed under
+[Reading a closing block](#reading-a-closing-block). An `(overruled)` or `(fixed)` finding is listed in neither `Blocking` nor `Not blocking`. A fix
 not yet re-reviewed is not marked and stays in `Blocking`, so the combined block keeps the
 Result and Blocking rule.
 
