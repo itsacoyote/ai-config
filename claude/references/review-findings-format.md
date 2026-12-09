@@ -99,7 +99,8 @@ Rules:
 
 ## Reading a closing block
 
-This section is for the orchestrator that reads agent output. Agents do not print its line.
+This section is for the orchestrator that reads agent output. Agents never print the
+`Result corrected:` line.
 
 - Handle `Could not review` and a missing closing block first, by the Closing block rules.
 - Mismatch check, on each agent's output, before merging:
