@@ -126,7 +126,7 @@ This section is for the orchestrator that reads agent output. Agents never print
   - A finding counts as overruled only when the skill's own written rule sets it aside, with
     the reason recorded (for example a point the existing PR discussion already settled). A
     finding skipped only because another reviewer already raised it is not overruled. It
-    still blocks.
+    still blocks the result, but it is not posted again.
   - A finding counts as fixed only when a re-run reviewer's latest output no longer raises it.
     The reviewer is a re-spawned agent or a re-invoked in-session skill.
   - The orchestrator's `(fixed)` mark is for summaries. It never passes a gate.
