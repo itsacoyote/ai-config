@@ -14,8 +14,8 @@ Kleppmann: engaging, classic style, with smooth transitions between sections.
 
 - The user just wants a quick "what changed here?" — answer in chat; don't build a page.
 - The change is trivial (a rename, a version bump, a one-line fix) — the scaffold is overkill.
-- The user wants the change *critiqued* for correctness/security/tests — use `senior-review`,
-  `security-scan`, or the PR-review skills. This skill **explains**, it doesn't judge.
+- The user wants the change *critiqued* for correctness/security/tests — use the `senior-review` or
+  `security-scan` skills, or the PR-review skills. This skill **explains**, it doesn't judge.
 
 ## Step 1 — Resolve the change and gather context
 
