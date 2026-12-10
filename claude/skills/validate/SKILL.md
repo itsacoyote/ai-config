@@ -48,7 +48,7 @@ Trivial changes (typo, copy, config) do not need this gate. Use it for real feat
 
    When the developer asked for a runtime design review at launch, it replaces the static one under the same frontend condition and is spawned after `qa-review` returns; add its findings to the list in step 4.
 
-4. **One merged list.** Merge the outputs by the [gate rule](#gate-rule). Number the findings, tag each with its reviewer, and keep their `Evidence:` lines and `qa-review`'s `Suites:` line. If nothing blocks, go to Completion.
+4. **One merged list.** Merge the outputs by the [gate rule](#gate-rule). Number the findings, tag each with its reviewer, and keep their `Evidence:` lines and `qa-review`'s `Suites:` line. If no blocking finding is open, go to Completion.
 
 5. **Fix pass.** Fix each open blocking finding as its `Fix:` says, then commit (`Skill(git-commit)` first). Then run the checks in the After a fix pass paragraph of the [Gate rule](#gate-rule).
 

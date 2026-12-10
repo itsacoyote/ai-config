@@ -51,7 +51,7 @@ In manual mode, **every step ends the same way** — this is the contract each s
 | Research | `planning-and-task-breakdown` | Findings surfaced a design question cheaper to answer in code than in the plan → `prototype` first. |
 | Plan | `plan-review` (the mandatory gate) | — |
 | Plan review passed | `incremental-implementation` | Fundamental approach concerns → back to Define. |
-| Implement | `validate` | Risky chunk mid-implement → `senior-review` checkpoint now rather than at the end. |
+| Implement | `validate` | A task labelled `risk:review-per-task` gets its per-task review now (see `autorun`'s Per-task review section). |
 | Validate | `document` | Unresolved findings → fix or file them first. |
 | Document | done — PR ready for human review | — |
 

@@ -171,7 +171,7 @@ Shared knowledge in [`claude/references/`](claude/references) that skills point 
 | `diff-scope.md` | the review agents + `validate`/`autorun` (how a spawner pins the change-under-review and passes it to reviewers) |
 | `review-agent-contract.md` | the review agents (`reviewer`, `qa-review`, `design-review`, `plan-review`, `pr-security`, `pr-tests`) — the shared read-only/return-status contract; the output layout is in `review-findings-format.md` |
 | `review-findings-format.md` | the review agents + `validate`, `pr-review`, `autorun`, `incremental-implementation` (the one layout for findings, ending in a `Not checked:` or `Could not review:` line) |
-| `review-input.sh` | `reviewer` spawners (`validate`, `autorun`) — writes the review input file and spec file the agent reads; see `diff-scope.md` |
+| `review-input.sh` | `reviewer` spawners (`validate`, `autorun`, `incremental-implementation`) — writes the review input file and spec file the agent reads; see `diff-scope.md` |
 | `testing-patterns.md` | `writing-tests` |
 | `accessibility-checklist.md`, `performance-checklist.md` | `frontend-ui-engineering` |
 | `security-checklist.md` | `security-and-hardening` (quick-ref; the canonical preventive inventory lives in the `security-and-hardening` skill, detective signals in `security-scan`) |

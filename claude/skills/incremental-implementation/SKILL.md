@@ -64,7 +64,7 @@ holds the dispatch, and [`diff-scope.md`](../../references/diff-scope.md#writing
 holds the `review-input.sh` call. Decide per the [gate rule](../validate/SKILL.md#gate-rule)
 and fix with [validate steps 5 to 7](../validate/SKILL.md#steps), at most two fix passes. Run
 `bd close <id>` only when nothing blocking is open. If you are the `implementer` subagent, do not run
-this check; the orchestrator spawns the reviewer after you return DONE.
+this check; the orchestrator spawns the reviewer after you return DONE or DONE_WITH_CONCERNS.
 
 When the change is complete, hand off to the `validate` skill for the full review gate (see `feature-workflow` for the sequence).
 

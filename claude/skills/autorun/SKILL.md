@@ -107,7 +107,7 @@ for each in_progress task under the epic (claimed, not closed):
   re-dispatch it (DISPATCH below) and handle the returned status as in the loop below
 
 # then drain ready work
-while `bd ready` lists an implementable task (skip the epic / non-leaf issues):
+while `bd ready` lists an implementable task (skip the epic / non-leaf issues, and issues labelled `finding:*`, which wait for the developer's decision):
   pick the highest-priority ready task
   bd update <id> --claim
   run `git rev-parse HEAD`, then record it with `bd comment <id> "review-base: <sha>"`
@@ -152,14 +152,15 @@ same per-task review — e.g. *"review every task"*, *"only validate at the end"
 1. Pick a folder outside the repository: the session scratchpad folder, or a new one from
    `mktemp -d` (its own command). Write the files, where `<base-sha>` is the task's recorded
    `review-base`. A task whose range has no commits is not reviewed; say so in the developer
-   line:
+   line. `git rev-list --count <base-sha>..HEAD` prints `0` for an empty range:
 
    ```bash
    sh ${CLAUDE_SKILL_DIR}/../../references/review-input.sh --out <folder> --label task-<id> --task <base-sha> --spec <task-id> --spec <epic-id>
    ```
 
    If the input file says `Uncommitted changes: yes`, commit the work that belongs to the task
-   (`Skill(git-commit)` first) and run the script again.
+   (`Skill(git-commit)` first) and run the script again. If the new file still says `yes`, the
+   leftover paths do not belong to the task; name them in the result's `Not checked:` and continue.
 2. Spawn `reviewer` (Agent tool) with the code-quality lens
    `${CLAUDE_SKILL_DIR}/../senior-review/SKILL.md`, Scope `task`, the input file (named as a
    review input file), its `Head:`, the spec file, and the format path
