@@ -28,15 +28,15 @@ The dispatch's Scope value sets the completeness pass:
 
 - `branch`: check against the whole spec.
 - `task`: check against that task's acceptance criteria only.
-- `re-check`: skip the completeness pass; answer the findings given, then review the fix diff only.
+- `re-check`: no completeness pass; the `reviewer` agent's Re-check section says what to do.
 
 If a spec exists (from `define` / `planning-and-task-breakdown`), review against it; if not (e.g. an external change), review on engineering quality alone.
 
 ## Before you report
 
-- Read the callers of every changed function. A change can break code the diff does not touch; when a signature, return value, or behavior changes, search for every caller.
-- Find the expected load in the repo (README, deploy config) and state the load you assumed: one person running a script, or many users and processes at once. Judge scale against it.
-- Every finding names a concrete failing case: this input or situation leads to this wrong result. A worry with no such case is not a finding.
+- Callers: where the dispatch lets you read the working tree, find the code that uses each changed function and ask what its users now receive or depend on. When the review is from the diff only, skip this and name the gap in `Not checked:`.
+- Load: judge scale against how the code actually runs, as the repo's docs and deploy files show it (a single script run, or many concurrent users). Put that assumption in the summary sentence. With no working tree to read, skip this and name the gap in `Not checked:`.
+- Evidence: a correctness finding names the input or situation that triggers it and the wrong outcome. Any other finding names the exact code that shows it: the single caller, the unused parameter, the call site a name misleads.
 
 ## The review passes
 
@@ -111,7 +111,7 @@ Flag names that obscure intent:
 - **Abbreviations that save two characters.** `mgr`, `cfg`, `usr`, `idx` outside loops, where the full word fits.
 - **TypeScript naming and typing.** See [`claude/rules/typescript-tips.md`](../../rules/typescript-tips.md): over-annotation that widens types, `any` instead of `unknown`, `as` casts that hide unsafe assumptions, enums where literal unions are clearer.
 
-## Verdict
+## Output
 
 Output follows [`review-findings-format.md`](../../references/review-findings-format.md). Most severe first. Break ties by correctness → completeness → design → everything else. A `Fix:` is exactly what to change, not a suggestion.
 
