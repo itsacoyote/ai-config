@@ -91,7 +91,7 @@ it before it writes output.
 Reviewed the retry change in the upload client.
 
 1. 🟠 HIGH · src/upload/client.ts:88
-What: The retry loop has no delay, so it re-sends at once after each failure.
+What: The retry loop has no delay. It re-sends at once after each failure.
 Impact: A provider outage turns into a burst of requests from every client.
 Fix: Before each retry, wait longer each time, up to a maximum.
 Evidence: npm test -- upload/retry
@@ -114,7 +114,7 @@ Re-check with no new problems. A review with no findings looks the same, without
 
 ```
 Re-check:
-- src/upload/client.ts:88 The retry loop has no delay — fixed
+- src/upload/client.ts:88 The retry loop has no delay. — fixed
 
 Not checked: nothing
 ```
