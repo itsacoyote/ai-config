@@ -201,30 +201,114 @@ else
   fi
 fi
 
-# Diverged: local main and origin/main each hold a commit the other lacks. The
-# feature branch is cut from local main, so the local base is the closer one.
+# Diverged: the feature branch is cut from a local main with an unpushed commit, then
+# merges origin/main, which has its own commit. HEAD's merge-base with each of them is a
+# different commit and neither is an ancestor of the other, so the "diverged keeps the
+# local one" rule decides.
 mkclone
 echo l > "$REPO/local.txt"; commitf local-only
+git_in switch -q -c feature
 ( cd "$SEED" && echo r > remote.txt && git add -A && git commit -qm remote-only && git push -q "$REMOTE" main ) || exit 1
 git_in fetch -q origin
-local_main="$(rev refs/heads/main)"; remote_main="$(rev refs/remotes/origin/main)"
-git_in switch -q -c feature
+git_in merge -q --no-edit refs/remotes/origin/main || { echo "merge fixture failed" >&2; exit 1; }
 echo f > "$REPO/feat.txt"; commitf feat
 head="$(rev HEAD)"
-if [ "$local_main" = "$remote_main" ] ||
-   git_in merge-base --is-ancestor "$local_main" "$remote_main" ||
-   git_in merge-base --is-ancestor "$remote_main" "$local_main"; then
-  not_ok "uses the local main as the base when it and origin/main have diverged (fixture: neither may be an ancestor of the other)"
+local_base="$(git_in merge-base HEAD refs/heads/main)"; remote_base="$(git_in merge-base HEAD refs/remotes/origin/main)"
+if [ "$local_base" = "$remote_base" ] ||
+   git_in merge-base --is-ancestor "$local_base" "$remote_base" ||
+   git_in merge-base --is-ancestor "$remote_base" "$local_base"; then
+  not_ok "uses the local merge-base when the local and origin merge-bases have diverged (fixture: neither merge-base may be an ancestor of the other)"
 else
   run_ri --out "$OUTD"
   f="$(input_path)"
-  parse_section "$f" 'Changed files' body > "$TMP/got.files"
-  if [ "$STATUS" = 0 ] && grep -qx "Range: $local_main..$head" "$f" &&
-     grep -qxF "A${TAB}feat.txt" "$TMP/got.files" && ! grep -q 'remote.txt' "$TMP/got.files"; then
-    ok 'uses the local main as the base when it and origin/main have diverged'
+  if [ "$STATUS" = 0 ] && grep -qx "Range: $local_base..$head" "$f"; then
+    ok 'uses the local merge-base when the local and origin merge-bases have diverged'
   else
-    not_ok "uses the local main as the base when it and origin/main have diverged (status=$STATUS): $(grep '^Range:' "$f" 2>/dev/null)"
+    not_ok "uses the local merge-base when the local and origin merge-bases have diverged (status=$STATUS): $(grep '^Range:' "$f" 2>/dev/null)"
   fi
+fi
+
+# A tag named like the default branch must not stand in for the branch.
+mkclone
+git_in tag main
+echo l > "$REPO/local.txt"; commitf local-only
+git_in switch -q -c feature
+echo f > "$REPO/feat.txt"; commitf feat
+head="$(rev HEAD)"
+tag_commit="$(rev refs/tags/main)"; branch_commit="$(rev refs/heads/main)"
+if [ "$tag_commit" = "$branch_commit" ]; then
+  not_ok "uses the branch, not a tag with the same name, as the base (fixture: tag main must be on an older commit than branch main)"
+else
+  run_ri --out "$OUTD"
+  f="$(input_path)"
+  if [ "$STATUS" = 0 ] && grep -qx "Range: $branch_commit..$head" "$f"; then
+    ok 'uses the branch, not a tag with the same name, as the base'
+  else
+    not_ok "uses the branch, not a tag with the same name, as the base (status=$STATUS): $(grep '^Range:' "$f" 2>/dev/null)"
+  fi
+fi
+
+# diff-scope.sh options: --task without a value, the no-parent error, --base with a real
+# branch name, and --base ignored with --task.
+ds_run() { # args... — stdout in DS_OUT, stderr in DS_ERR, status in DS_STATUS
+  DS_OUT="$(cd "$REPO" && sh "$(dirname "$SCRIPT")/diff-scope.sh" "$@" 2>"$TMP/stderr")"
+  DS_STATUS=$?
+  DS_ERR="$(cat "$TMP/stderr")"
+}
+
+mkrepo
+echo a > "$REPO/a.txt"; commitf one
+echo b > "$REPO/b.txt"; commitf two
+ds_run --task --range
+if [ "$DS_STATUS" = 0 ] && [ "$DS_OUT" = "$(rev HEAD~1)..$(rev HEAD)" ]; then
+  ok 'diff-scope.sh --task with no value uses HEAD~1 as the base'
+else
+  not_ok "diff-scope.sh --task with no value uses HEAD~1 as the base (status=$DS_STATUS): $DS_OUT"
+fi
+
+mkrepo
+if git_in rev-parse -q --verify HEAD~1 >/dev/null; then
+  not_ok "diff-scope.sh --task exits 1 when HEAD has no parent (fixture: the repository must have one commit)"
+else
+  ds_run --task --range
+  case "$DS_ERR" in *'HEAD has no parent'*) parent_msg=1 ;; *) parent_msg=0 ;; esac
+  if [ "$DS_STATUS" = 1 ] && [ -z "$DS_OUT" ] && [ "$parent_msg" = 1 ]; then
+    ok 'diff-scope.sh --task exits 1 when HEAD has no parent'
+  else
+    not_ok "diff-scope.sh --task exits 1 when HEAD has no parent (status=$DS_STATUS): $DS_OUT $DS_ERR"
+  fi
+fi
+
+# trunk sits on the first feature commit, so --base trunk and the default differ.
+mkrepo
+base_commit="$(rev HEAD)"
+echo a > "$REPO/a.txt"; commitf one
+c1="$(rev HEAD)"
+git_in branch trunk
+echo b > "$REPO/b.txt"; commitf two
+head="$(rev HEAD)"
+ds_run --range
+default_range="$DS_OUT"
+ds_run --base trunk --range
+if [ "$default_range" = "$base_commit..$head" ] && [ "$DS_STATUS" = 0 ] && [ "$DS_OUT" = "$c1..$head" ]; then
+  ok 'diff-scope.sh --base <branch> uses that branch instead of the default'
+else
+  not_ok "diff-scope.sh --base <branch> uses that branch instead of the default (default=$default_range, status=$DS_STATUS): $DS_OUT"
+fi
+
+# trunk sits on the first commit, below HEAD~1, so honoring --base would change the range.
+mkrepo
+echo a > "$REPO/a.txt"; commitf one
+git_in branch trunk main
+echo b > "$REPO/b.txt"; commitf two
+echo c > "$REPO/c.txt"; commitf three
+ds_run --task --range
+task_range="$DS_OUT"
+ds_run --task --base trunk --range
+if [ "$task_range" = "$(rev HEAD~1)..$(rev HEAD)" ] && [ "$DS_STATUS" = 0 ] && [ "$DS_OUT" = "$task_range" ]; then
+  ok 'diff-scope.sh ignores --base when --task is given'
+else
+  not_ok "diff-scope.sh ignores --base when --task is given (task=$task_range, status=$DS_STATUS): $DS_OUT"
 fi
 
 # A dash-leading --base must not reach git as an option: --octopus makes
@@ -433,6 +517,19 @@ if grep -qx 'Uncommitted changes: no' "$fc" && grep -qx 'Uncommitted changes: ye
   ok 'flags uncommitted changes as yes when the tree is dirty and no when clean'
 else
   not_ok 'flags uncommitted changes as yes when the tree is dirty and no when clean'
+fi
+
+# Only an untracked file: no tracked change, so a status that skips untracked paths says no.
+mkrepo
+echo n > "$REPO/n.txt"; commitf feat
+echo u > "$REPO/untracked.txt"
+shape="$(git_in status --porcelain)"
+run_ri --out "$OUTD" --label untracked
+fu="$(input_path)"
+if [ "$shape" = "?? untracked.txt" ] && [ "$STATUS" = 0 ] && grep -qx 'Uncommitted changes: yes' "$fu"; then
+  ok 'flags uncommitted changes as yes when the only change is an untracked file'
+else
+  not_ok "flags uncommitted changes as yes when the only change is an untracked file (status=$STATUS, shape: $shape)"
 fi
 
 mkrepo

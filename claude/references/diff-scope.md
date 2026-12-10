@@ -101,7 +101,7 @@ sh ${CLAUDE_SKILL_DIR}/../../references/review-input.sh --out <folder> --label t
 ```
 
 - `--out` is the session scratchpad folder or a new `mktemp -d` folder. The script exits 1 for a
-  folder inside the repository.
+  folder inside this working tree.
 - It prints `Input: <path>`, `Head: <full sha>`, and `Spec: <path>` (only with `--spec`). The caller
   passes these paths to the reviewer.
 - Rewrite the file at each spawn. Never reuse a file from an earlier spawn.
