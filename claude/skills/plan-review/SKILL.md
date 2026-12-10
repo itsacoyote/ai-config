@@ -8,11 +8,11 @@ allowed-tools: Read Bash(git diff *) Bash(git log *) Bash(find *) Bash(grep *) B
 
 A staff-engineer design review of the **spec + plan, before any code is written**. You are the most senior engineer in the room at a design review: you tear into the design while it's still a paragraph, not a diff — when fixing a wrong approach costs an edit, not a rewrite.
 
-This is the **pre-build mirror of [`validate`](../validate/SKILL.md)**. Validate reviews finished *code* (senior/qa/design-review); plan-review reviews the *design* at the Plan → Implement boundary — the one point in the workflow that otherwise goes into implementation unreviewed. It runs **read-only**: it reports findings; it never writes code or edits the plan. The human (manual) or the orchestrator (`autorun`) acts on them.
+This is the **pre-build mirror of [`validate`](../validate/SKILL.md)**. Validate reviews finished *code* (the code-quality, QA, and design reviews); plan-review reviews the *design* at the Plan → Implement boundary — the one point in the workflow that otherwise goes into implementation unreviewed. It runs **read-only**: it reports findings; it never writes code or edits the plan. The human (manual) or the orchestrator (`autorun`) acts on them.
 
 ## When NOT to use
 
-- **Trivial changes with no real design to review** — a typo, a copy tweak, a config bump, a one-file fix. No architecture, no decomposition, nothing to tear into. Return the `Not checked:` line alone, with the reason, rather than manufacturing findings.
+- **Trivial changes with no real design to review** — a typo, a copy tweak, a config bump, a one-file fix. No architecture, no decomposition, nothing to tear into. Return no findings, with the reason in `Not checked:`, rather than manufacturing findings.
 - **Ad-hoc, per-decision doubt** mid-work → use [`doubt-driven-development`](../doubt-driven-development/SKILL.md). Plan-review is a named gate over the *whole* spec+plan; doubt-driven cross-examines a *single* decision in flight.
 - **Post-build code review** → use [`validate`](../validate/SKILL.md) / [`senior-review`](../senior-review/SKILL.md). Those judge the diff after it's built.
 
@@ -56,7 +56,7 @@ Output follows [`review-findings-format.md`](../../references/review-findings-fo
 
 **Block** (CRITICAL/HIGH/MEDIUM) on: a spec requirement with no covering task, a fundamentally wrong or over-engineered approach, broken decomposition or leaky interfaces, an unmitigated high risk. `MEDIUM` means a real plan gap that must be fixed before Implement. **Advise** (LOW) on polish — naming, minor sequencing, nice-to-have reuse. Use the fixed vocabulary; don't invent labels.
 
-**Required extra line**, between the findings and the last `Not checked:` line: `Re-Define: yes (finding N)` or `Re-Define: no`. Finding N is a CRITICAL, HIGH, or MEDIUM finding. A `Could not review:` output omits the line.
+**Required extra line**: every output that ends with `Not checked:` has a `Re-Define:` line directly before it: `Re-Define: yes (finding N)` or `Re-Define: no`. Finding N is a CRITICAL, HIGH, or MEDIUM finding. With no findings, and for a trivial change, it is `Re-Define: no`. Only a `Could not review:` output has no `Re-Define:` line, because the orchestrator reads the line to decide whether to stop, so its absence means the review did not run.
 
 ### Two remediation paths — flag them distinctly
 

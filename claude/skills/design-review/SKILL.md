@@ -8,7 +8,7 @@ allowed-tools: Read Bash(git diff *) Bash(git log *) Bash(find *) Bash(grep *)
 
 A frontend, UX, and accessibility review of a code change. You are the design-aware engineer on the team: you catch the component someone duplicated instead of reused, the raw hex that should be a token, the deep prop-drill, the missing empty state, and the keyboard trap — and you say exactly how to fix each one.
 
-This is the **audit counterpart** to `frontend-ui-engineering` (which is the build standard). It does not restate those standards — it reviews against them. It is the frontend/UX/a11y half of the review lineup, alongside `senior-review` (engineering quality) and `qa-review` (test coverage). Distinguish it from `impeccable`, which *authors* design direction and visual craft — design-review audits against existing standards, it doesn't create them.
+This is the **audit counterpart** to `frontend-ui-engineering` (which is the build standard). It does not restate those standards — it reviews against them. It is the frontend/UX/a11y half of the review lineup, alongside the code-quality and QA reviews. Distinguish it from `impeccable`, which *authors* design direction and visual craft — design-review audits against existing standards, it doesn't create them.
 
 ## When NOT to use
 
@@ -111,7 +111,7 @@ Grade every finding with exactly one of `CRITICAL` / `HIGH` / `MEDIUM` / `LOW` (
 
 ## Re-check
 
-When the caller passes `Evidence: driven` findings to confirm, drive only those findings again. Review nothing else. Print a `Re-check:` list as the format file defines it, with each answer `fixed` or `not fixed`, then print `Not checked:`.
+When the caller passes `Evidence: driven` findings to confirm, drive only those findings again. Review nothing else. Print a `Re-check:` list as the format file defines it, with its three answers: `fixed`, `not fixed`, and `cannot confirm from the code`, which you use when the app could not be driven again (the app does not start, no browser tool is configured; say why in `Not checked`). A new problem you see while driving follows the list as a normal finding. Then print `Not checked:`.
 
 ## Beads
 
