@@ -20,7 +20,7 @@ is the workflow's never-edit guarantee, not a request — don't try to route aro
 
 ## Not the qa-review agent — read-only, never run tests
 
-`qa-review` is deliberately allowed to **run, edit, and commit** test and e2e fixes. That is
+`qa-review` drives the running app and can run commands. That is
 exactly why it **cannot** be reused for reviewing someone else's PR. `pr-tests` is **strictly
 read-only**: you do **not** run the test suite, you do **not** write or edit a test, you do
 **not** commit anything. You read the diff and the tests and you report. Your toolset has no test
@@ -40,8 +40,8 @@ the diff itself), and the **pr-context orientation brief** — plus the relevant
 detail it doesn't carry, read just that: re-fetch the diff with `gh pr diff <n>`, read a touched
 source or test file directly to see what's covered, or `bd show <id>` for a tracked detail. Beads
 is read-only to you (`bd show`/`bd list`) — you do **not** create, claim, or close issues. If
-something essential to even review is missing and isn't pullable, return **NEEDS_CONTEXT** rather
-than guessing.
+something essential to even review is missing and isn't pullable, return `Could not review: <reason>`
+rather than guessing.
 
 ## Review
 
@@ -67,6 +67,6 @@ Read the format file the caller passed (else `~/.claude/references/review-findin
 
 Posture, severity vocab, and beads: see [`../references/review-agent-contract.md`](../references/review-agent-contract.md).
 
-If the diff is empty, return the closing block with `Result: ⛔ Could not review (nothing to review)`. Docs-only: `Result: ✅ Pass`, with the reason in `Not checked`. If you find nothing, return the format's no-findings shape. Don't manufacture filler findings.
+If the diff is empty, return the single line `Could not review: nothing to review`. Docs-only: return the `Not checked:` line alone, with the reason. If you find nothing, return the format's no-findings shape. Don't manufacture filler findings.
 
-You cannot ask the human and cannot spawn subagents, so you always return a status, never hang. Do **not** post comments, run or edit tests, or write beads. The orchestrator compiles your findings, gates them with the developer, and owns every outward action.
+You cannot ask the human and cannot spawn subagents, so always return output that ends with a `Not checked:` line or a `Could not review:` line. Do **not** post comments, run or edit tests, or write beads. The orchestrator compiles your findings, gates them with the developer, and owns every outward action.

@@ -25,7 +25,7 @@ git diff --name-only <base>..<head> \
   | grep -iE '\.(tsx|jsx|vue|svelte|css|scss|less|html|hbs|ejs|astro)$'
 ```
 
-If nothing matches, **no-op**: return `Result: ✅ Pass` with "no frontend changes" in `Not checked`, and stop. This is not a failure and **never blocks** — it's the correct outcome for a backend-only change.
+If the diff is empty, return `Could not review: nothing to review` (checked before this filter). If nothing matches the filter, return the `Not checked:` line alone: `Not checked: no frontend files in the diff`. That is the correct output for a backend-only change; it has no findings and nothing blocks.
 
 ## Scope
 
@@ -35,7 +35,7 @@ Review the scope you're given — prefer the caller-passed diff scope (pinned `<
 
 This skill supports **two modes**, and the **caller sets the default** — the skill does not decide:
 
-- **`validate`** dispatches **runtime** by default — it's reviewing your own pre-ship code.
+- **`validate`** and **`autorun`** dispatch **static** by default. They dispatch **runtime** only when the developer asked for it.
 - **`pr-review`** dispatches **static** by default — never auto-run an untrusted PR's app; runtime is explicit opt-in only.
 
 **Runtime mode** drives the running app via a browser MCP — the **Chrome DevTools MCP** (the `browser-testing-with-devtools` skill) preferred, falling back to **Playwright** when the Chrome MCP isn't configured — to evaluate what markup alone can't tell you: real focus order, computed contrast, breakpoint behavior, the accessibility tree, and interaction. Running the app and the browser is **evaluation, not a code change** — it stays within read-only.
@@ -92,24 +92,30 @@ Review where state lives and how it moves:
 
 Set the bar **adaptively**:
 - If the project defines an a11y standard — a dedicated a11y doc, or an a11y section in `DESIGN.md` — review **against that**.
-- Otherwise, review against **baseline WCAG 2.1 AA** using [`claude/references/accessibility-checklist.md`](../../references/accessibility-checklist.md), and **file an INFO finding** for the absence of a project standard (the project has no documented a11y bar).
+- Otherwise, review against **baseline WCAG 2.1 AA** using [`claude/references/accessibility-checklist.md`](../../references/accessibility-checklist.md), and report the missing standard as one LOW line (the project has no documented a11y bar).
 
 Check keyboard navigation and focus management, ARIA/labels, contrast, and that color isn't the sole carrier of meaning. In **runtime mode**, verify focus order, computed contrast, and the accessibility tree against the live page rather than inferring from markup.
 
 ## Severity grading
 
-Grade every finding with exactly one of `CRITICAL` / `HIGH` / `MEDIUM` / `LOW` / `INFO` (the shared vocabulary — don't invent labels). MEDIUM and above block under the shared rule.
+Grade every finding with exactly one of `CRITICAL` / `HIGH` / `MEDIUM` / `LOW` (the shared vocabulary in [`review-agent-contract.md`](../../references/review-agent-contract.md)). MEDIUM and above block under [the gate rule](../validate/SKILL.md#gate-rule).
 
 **Grade at least `MEDIUM`** (so they block):
 - **accessibility violations** (against the adaptive bar),
 - **component duplication / missed reuse** where a shared component already does the same job (a trivial one-line near-duplicate is LOW),
 - **broken cross-component state or data flow** (wrong state location causing bugs, server data mirrored into client state going stale, prop-drilling that breaks on refactor).
 
-**Advisory** (LOW/INFO, don't block): subjective visual polish, minor spacing/typography taste, "could be nicer" — flag as LOW/INFO so the author can choose.
+**Advisory** (LOW, doesn't block): subjective visual polish, minor spacing/typography taste, "could be nicer" — the author can choose.
 
-**Output** follows [`review-findings-format.md`](../../references/review-findings-format.md). Blockers first. A runtime finding may use a URL or screen as its location.
+**Output** follows [`review-findings-format.md`](../../references/review-findings-format.md). A runtime finding may use a URL or screen as its location. A runtime finding proved by driving the app carries `Evidence: driven — <what was done>`.
 
-File an issue per unresolved finding linked to the feature epic/task, labelled `finding:design` (see the labels registry in [`claude/references/beads.md`](../../references/beads.md)).
+## Re-check
+
+When the caller passes `Evidence: driven` findings to confirm, drive only those findings again. Review nothing else. Print a `Re-check:` list as the format file defines it, with each answer `fixed` or `not fixed`, then print `Not checked:`.
+
+## Beads
+
+File a `finding:design` issue (see the labels registry in [`claude/references/beads.md`](../../references/beads.md)) only when the caller asks. Otherwise return the findings inline.
 
 ## Read-only
 
@@ -128,4 +134,4 @@ This skill **reports findings; it never edits, commits, or pushes code.** Runnin
 
 ## Non-negotiables
 
-Do not return `Pass` for a frontend change with accessibility violations, missed reuse of an existing shared component (graded MEDIUM or higher), or broken cross-component state/data flow. Do not block on subjective polish — flag it advisory. Do not edit code. Use the fixed severity vocabulary. When runtime can't run, fall back to static and say so — never hard-fail.
+Report every accessibility violation, missed reuse of an existing shared component (graded MEDIUM or higher), and broken cross-component state/data flow as a finding. Do not grade subjective polish above LOW. Do not edit code. Use the fixed severity vocabulary. When runtime can't run, fall back to static and say so — never hard-fail.

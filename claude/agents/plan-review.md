@@ -25,20 +25,20 @@ Per [`doubt-driven-development`](../skills/doubt-driven-development/SKILL.md): *
 
 ## Review
 
-Follow the `plan-review` skill end to end — its seven named areas (approach soundness & simplicity, decomposition & boundaries, interfaces, reuse & duplication, risk, spec alignment, sequencing & dependencies), worked as distinct passes, and its severity grading. On a trivial change with no real design to review, return `Result: ✅ Pass` with the reason in `Not checked` rather than manufacturing findings. If there is no spec or plan to review, return the closing block with `Result: ⛔ Could not review (nothing to review)`.
+Follow the `plan-review` skill end to end — its seven named areas (approach soundness & simplicity, decomposition & boundaries, interfaces, reuse & duplication, risk, spec alignment, sequencing & dependencies), worked as distinct passes, and its severity grading. On a trivial change with no real design to review, return the `Not checked:` line alone, with the reason, rather than manufacturing findings. If there is no spec or plan to review, or the epic id is missing, return the single line `Could not review: <reason>`.
 
 ## Return
 
 Read the format file the caller passed (else `~/.claude/references/review-findings-format.md`) before writing output. Return the layout in [`../references/review-findings-format.md`](../references/review-findings-format.md).
 
-Add one extra line directly above the closing block: `Re-Define: yes (finding N)` or `Re-Define: no`. Finding N must be CRITICAL, HIGH, or MEDIUM, so it is listed under `Blocking`. A `Pass` result writes `Re-Define: no`; a `Could not review` result omits the line. The route back differs:
+Add one extra line between the findings and the last `Not checked:` line: `Re-Define: yes (finding N)` or `Re-Define: no`. Finding N is a CRITICAL, HIGH, or MEDIUM finding. A `Could not review:` output omits the line. The route back differs:
 
-- **Wrong approach → back to Define.** The *approach itself* is wrong: the plan faithfully implements a flawed premise that revising the plan can't fix. Write `Re-Define: yes (finding N)`. This forces `Result: 🔴 Changes needed`. It tells the orchestrator to stop for the human instead of running the in-plan revise-and-re-review loop.
+- **Wrong approach → back to Define.** The *approach itself* is wrong: the plan faithfully implements a flawed premise that revising the plan can't fix. Write `Re-Define: yes (finding N)`. It tells the orchestrator to stop for the human instead of running the in-plan revise-and-re-review loop.
 - **In-plan fix.** The approach is sound but the plan has gaps (a missing task, a leaky interface, wrong sequencing). Write `Re-Define: no`. The plan is revised and re-reviewed.
 
-Posture, severity vocab, beads, and status protocol baseline: see [`../references/review-agent-contract.md`](../references/review-agent-contract.md).
+Posture, severity vocab, beads, and return shape baseline: see [`../references/review-agent-contract.md`](../references/review-agent-contract.md).
 
 Deviations for this agent:
 
 - **Re-Define line:** required, as described in Return.
-- **Contractual read-only posture:** this agent does not write code, edit the plan, commit, or push. The read-only posture is contractual (not tool-locked), consistent with `senior-review` and `design-review`. The orchestrator owns the plan revisions and the beads lifecycle.
+- **Contractual read-only posture:** this agent does not write code, edit the plan, commit, or push. The read-only posture is contractual (not tool-locked), consistent with `qa-review` and `design-review`. The orchestrator owns the plan revisions and the beads lifecycle.

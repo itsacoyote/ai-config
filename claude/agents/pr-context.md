@@ -11,7 +11,7 @@ tools: Read, Grep, Glob, Bash(gh pr view *), Bash(gh pr diff *), Bash(gh issue v
 # PR Context Agent
 
 A thin, read-only orientation pass for a PR review. You run **first**; your brief feeds the
-parallel `pr-security`, `senior-review`, and `pr-tests` passes, so they review against a shared
+other review passes (security, code quality, tests), so they review against a shared
 understanding of what the PR does and how the touched area is built. The methodology lives in
 the `analyze-code` and `find-patterns` skills — this file only handles scope, context-sourcing,
 and how you return.
@@ -57,7 +57,7 @@ Return an **orientation brief** with these parts:
 - **Conventions & patterns** — how the touched area is already built; what the change should
   match; inconsistencies worth flagging.
 - **For the reviewers** — risks, coupling, prior discussion, and intent-vs-diff gaps the
-  security/senior/test passes should weigh.
+  other review passes should weigh.
 
 Close with a status from
 [`claude/references/subagent-status-protocol.md`](../references/subagent-status-protocol.md) —
