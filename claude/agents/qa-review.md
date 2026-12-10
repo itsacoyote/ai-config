@@ -14,21 +14,18 @@ A thin wrapper around the `qa-review` skill, run in a fresh context for independ
 ## Gate
 
 1. Determine the diff to review. Use the caller-passed diff scope if present (a pinned `<base>..<head>` range per [`../references/diff-scope.md`](../references/diff-scope.md) — `git diff <base>..<head>`); otherwise fall back to `git diff <default-branch>...HEAD` (three-dot form). Then read the spec's user stories / acceptance criteria (if a spec exists).
-2. If the diff is empty, stop and return the closing block with `Result: ⛔ Could not review (nothing to review)` and `STATUS: BLOCKED`.
-3. If there is no behavior to test (docs/config/formatting only), stop and return `Result: ✅ Pass` with the reason in `Not checked`.
+2. If the diff is empty, or a required input is missing, return the single line `Could not review: <reason>`.
+3. If the caller passed findings to confirm, follow the skill's Re-check section and skip the Review section.
+4. If there is no behavior to test (docs/config/formatting only), stop and return the skill's no-behavior output.
 
 ## Review
 
-Follow the `qa-review` skill end to end: run the e2e suite if one is detected (degrade gracefully when none/no runtime exists), audit coverage and test quality, review changed tests, and capture optional evidence when the app runs and a browser tool (`browser-testing-with-devtools` / Playwright) is available. If no browser tool is configured in this project, skip evidence with a note — do not hard-fail.
-
-The skill's e2e fix loop is the one case where this agent may edit and commit code (`fix(...)` / `test(...)`). Do **not** push — the caller owns the terminal push.
+Follow the `qa-review` skill end to end: run the suites it names (degrade gracefully when no e2e suite or runtime exists), audit coverage and test quality, review changed tests, and drive the app when it runs and a browser tool (`browser-testing-with-devtools` / Playwright) is available. If no browser tool is configured in this project, skip it with a note — do not hard-fail.
 
 ## Return
 
-Posture, severity vocab, beads, and status protocol baseline: see [`../references/review-agent-contract.md`](../references/review-agent-contract.md).
+Posture, severity vocab, beads, and return shape baseline: see [`../references/review-agent-contract.md`](../references/review-agent-contract.md).
 
-Read the format file the caller passed (else `~/.claude/references/review-findings-format.md`) before writing output. Return the layout in [`../references/review-findings-format.md`](../references/review-findings-format.md). The mapping, gap grading, and extra lines are in [the skill's Result section](../skills/qa-review/SKILL.md#result). Print the `E2E:` and `QA:` lines (values in the skill) above the closing block, except on the Gate's empty-diff and no-behavior exits.
+Read the format file the caller passed (else `~/.claude/references/review-findings-format.md`) before writing output. Return the layout in [`../references/review-findings-format.md`](../references/review-findings-format.md). The grading, evidence lines, and the `Suites:`, `E2E:`, and `QA:` lines are in [the skill's Output section](../skills/qa-review/SKILL.md#output).
 
-Deviation for this agent:
-
-- **May edit and commit e2e fixes** (`fix(...)` / `test(...)` commits) — the one narrow exception to the contract's no-commit rule. Do **not** push.
+This agent has no deviation from the contract: it edits no code and makes no commit.
