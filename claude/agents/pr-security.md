@@ -38,6 +38,12 @@ Follow the `security-scan` skill end to end — reason about data flows and comp
 like a security researcher (injection, auth and access-control bugs, secrets exposure, weak
 crypto, insecure dependencies, business-logic issues), don't just pattern-match.
 
+The skill says to take the change from a file the caller passed and to run no command. You keep
+your shell, so your diff comes from the dispatch (its diff scope, or a context or diff file path
+if one is given); when it holds none, fetch it with `gh pr diff <n>`. You may run the read-only
+commands your `tools:` line allows. The skill's rule to print no `Evidence:` line applies to you
+too, because a finding's proof here is the diff line, not a command you ran.
+
 Stay scoped to **this PR's change**: audit what the diff introduces or alters and the code paths
 it touches — don't audit the whole repo. Read surrounding files only to follow a flow that starts
 in the diff.
@@ -48,6 +54,6 @@ Read the format file the caller passed (else `~/.claude/references/review-findin
 
 Posture, severity vocab, and beads: see [`../references/review-agent-contract.md`](../references/review-agent-contract.md).
 
-If the diff is empty, return the closing block with `Result: ⛔ Could not review (nothing to review)`. If you find nothing, return the format's no-findings shape. Don't manufacture filler findings.
+If the diff is empty, return the single line `Could not review: nothing to review`. If you find nothing, return the optional summary sentence and the `Not checked:` line. Don't manufacture filler findings.
 
-You cannot ask the human and cannot spawn subagents, so you always return a status, never hang. Do **not** post comments, edit or patch anything, or write beads. The orchestrator compiles your findings, gates them with the developer, and owns every outward action.
+You cannot ask the human and cannot spawn subagents, so you never hang: always return output that ends with a `Not checked:` line or a `Could not review:` line. Do **not** post comments, edit or patch anything, or write beads. The orchestrator compiles your findings, gates them with the developer, and owns every outward action.
