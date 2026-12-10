@@ -56,7 +56,7 @@ When a plan exists (from `planning-and-task-breakdown`), implement its tasks in 
 Review a task on its own only when it carries the `risk:review-per-task` label (`bd show <id>`).
 A task without the label waits for the [`validate`](../validate/SKILL.md) pass at the end.
 
-For a labelled task, run `git rev-parse HEAD` at claim and keep it as the task's base. After its
+For a labelled task, run `git rev-parse HEAD` at claim and record it with `bd comment <id> "review-base: <sha>"`; read it back from `bd comments <id>` (see [`autorun`](../autorun/SKILL.md#the-implement-loop)). After its
 commits land (DONE or DONE_WITH_CONCERNS under `autorun`), spawn `reviewer` from the main session with the code-quality lens
 ([`senior-review`](../senior-review/SKILL.md)), Scope `task`, and a review input file written
 for the range from that base. [`Per-task review` in `autorun`](../autorun/SKILL.md#per-task-review)

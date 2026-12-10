@@ -29,7 +29,8 @@ finding numbers, and no result wording.
 
 One `Evidence:` line, in one of two forms:
 
-- `Evidence: <shell command>`: a command the agent ran (a suite, a script). A fix is
+- `Evidence: <shell command>`: a command the agent ran (a suite, a script). It exits non-zero
+  while the problem exists and zero once it is fixed: a test or a suite, not a search. A fix is
   confirmed by running it again.
 - `Evidence: driven — <what was done>`: the agent drove the running app. A fix is confirmed by
   spawning the same agent again with only those findings.
@@ -97,7 +98,6 @@ Fix: Before each retry, wait longer each time, up to a maximum.
 Evidence: npm test -- upload/retry
 
 2. 🟢 LOW · src/upload/client.ts:20 — `MAX_TRIES` is exported but only used here. Fix: remove the `export`.
-Evidence: grep -rn MAX_TRIES src
 
 Not checked: behavior against the real provider
 ```

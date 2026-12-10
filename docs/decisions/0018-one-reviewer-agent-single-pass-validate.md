@@ -60,7 +60,7 @@ maintain. Missing real bugs was not named as a current problem.
   commit messages, diff) and, given a beads id, the spec file. No caller writes it by hand.
 - **Ponytail and efficiency-review are removed as passes.** `senior-review` takes over three
   rules from ponytail, written in this repo's own words (read the callers of changed code,
-  state the assumed load, name a concrete failing case for every finding), and the
+  state the assumed load, a concrete failing case for every correctness finding, and the exact code for every other finding), and the
   simplification criteria from `efficiency-review`. The vendored skill and its notice are
   deleted.
 - **Validate is one pass.** After the mechanical checks: one parallel spawn (code quality,

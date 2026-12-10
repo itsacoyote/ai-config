@@ -158,16 +158,15 @@ same per-task review — e.g. *"review every task"*, *"only validate at the end"
    sh ${CLAUDE_SKILL_DIR}/../../references/review-input.sh --out <folder> --label task-<id> --task <base-sha> --spec <task-id> --spec <epic-id>
    ```
 
-   If the input file says `Uncommitted changes: yes`, commit the work that belongs to the task
-   (`Skill(git-commit)` first) and run the script again. If the new file still says `yes`, the
-   leftover paths do not belong to the task; name them in the result's `Not checked:` and continue.
+   If the input file says `Uncommitted changes: yes`, follow the
+   [uncommitted-changes rule](../../references/diff-scope.md#writing-the-review-input-file-caller-side)
+   (`Skill(git-commit)` first). Name leftover paths in the result's `Not checked:`.
 2. Spawn `reviewer` (Agent tool) with the code-quality lens
    `${CLAUDE_SKILL_DIR}/../senior-review/SKILL.md`, Scope `task`, the input file (named as a
    review input file), its `Head:`, the spec file, and the format path
    `${CLAUDE_SKILL_DIR}/../../references/review-findings-format.md`, all as absolute paths.
 3. In the same turn, spawn `design-review` in static mode when the `## Changed files` section of the
-   input file lists a frontend file (the extension list in step 3 of
-   [validate](../validate/SKILL.md#steps)). Pass it
+   input file lists a frontend file (the filter in [`design-review`](../design-review/SKILL.md)). Pass it
    the `Diff scope:` line from
    `sh ${CLAUDE_SKILL_DIR}/../../references/diff-scope.sh --task <base-sha>`, the format path, and
    the spec file.

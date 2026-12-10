@@ -34,7 +34,7 @@ Trivial changes (typo, copy, config) do not need this gate. Use it for real feat
 
    The epic's own text lists child tasks by title only, so the child ids carry the acceptance criteria. The filter leaves out `finding:*` children, which earlier runs filed and which are not spec. Without `--json` the list prints the epic first. The script prints `Input:`, `Head:`, and `Spec:`.
 
-   If the input file says `Uncommitted changes: yes`, commit the work that belongs to the change (`Skill(git-commit)` first) and run the script again. If the new file still says `yes`, the leftover paths do not belong to the change: name them in the result's `Not checked:` and continue.
+   If the input file says `Uncommitted changes: yes`, follow the [uncommitted-changes rule](../../references/diff-scope.md#writing-the-review-input-file-caller-side) (`Skill(git-commit)` first). Name leftover paths in the result's `Not checked:`.
 
    When the input file is final, run `sh ${CLAUDE_SKILL_DIR}/../../references/diff-scope.sh` for the `Diff scope:` line, so both describe the same range. Its changed-file list decides whether step 3 includes `design-review`.
 
@@ -42,7 +42,7 @@ Trivial changes (typo, copy, config) do not need this gate. Use it for real feat
    - `reviewer`, code-quality lens: lens `${CLAUDE_SKILL_DIR}/../senior-review/SKILL.md`, Scope `branch`.
    - `reviewer`, security lens: lens `${CLAUDE_SKILL_DIR}/../security-scan/SKILL.md`, Scope `branch`, and a Focus: the ids from `bd list --parent <epic-id> -l security-sensitive --all --json | jq -r '.[].id'` with each task's owned files, the paths under `Files likely touched` in `bd show <id>`. `--all` includes closed tasks. With no such task, pass no Focus.
    - `qa-review`.
-   - `design-review` in static mode, only when the changed-file list has a path ending in `.tsx`, `.jsx`, `.vue`, `.svelte`, `.css`, `.scss`, `.less`, `.html`, `.hbs`, `.ejs`, or `.astro` (the filter `design-review` itself uses). Static, because `qa-review` may drive the app at the same time and only one agent can.
+   - `design-review` in static mode, only when the changed-file list has a path that matches the frontend filter in [`design-review`](../design-review/SKILL.md) (`.tsx`, `.jsx`, `.vue`, `.svelte`, `.css`, `.scss`, `.less`, `.html`, `.hbs`, `.ejs`, `.astro`). Static, because `qa-review` may drive the app at the same time and only one agent can.
 
    Each `reviewer` dispatch carries, as absolute paths: the lens, the input file (named as a review input file), its `Head:`, the spec file, the Scope, and the format file `${CLAUDE_SKILL_DIR}/../../references/review-findings-format.md`. `qa-review` and `design-review` carry the `Diff scope:` line, the format path, the spec file, and for `design-review` the mode.
 
@@ -59,7 +59,7 @@ Trivial changes (typo, copy, config) do not need this gate. Use it for real feat
 
    Apply [Fixed means confirmed](#gate-rule) to every answer. If nothing blocking is open, go to Completion (a per-task review returns to `autorun` instead). New blocking findings from any re-check agent count as open. Otherwise, with fewer than two fix passes used, go to step 5; with two used, go to step 7.
 
-7. **Stop at two.** At most two fix passes run, each followed by step 5's checks and step 6. If blocking findings remain after the second re-check, file each as the Filing paragraph of the [Gate rule](#gate-rule) says, with `bd create "<title>" -t task -l finding:<senior|security|qa|design> --parent <epic-id> -d "<the finding as printed, and what was tried>" --silent`, stop, and report what remains, what was tried, and your assessment of the root cause. Two passes that did not converge point to a design problem a third patch will not fix.
+7. **Stop at two.** At most two fix passes run, each followed by step 5's checks and step 6. When step 6 or the Overrule paragraph of the [Gate rule](#gate-rule) sends you here, file each open blocking finding with `bd create "<title>" -t task -l <label> --parent <epic-id> -d "<the finding as printed, and what was tried>" --silent`, where `<label>` is the one the Filing paragraph of the Gate rule gives. Then stop, and report what remains, what was tried, and your assessment of the root cause. Two passes that did not converge point to a design problem a third patch will not fix.
 
 ## Gate rule
 

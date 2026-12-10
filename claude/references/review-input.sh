@@ -6,6 +6,7 @@
 #
 # Usage:  review-input.sh --out <dir> [--label <name>] [--task [<base-sha>]]
 #                         [--base <branch>] [--spec <bead-id>]...
+#         (--base applies to branch mode only; with --task it is ignored)
 # Writes: <dir>/review-input-<label>-<head7>.md
 #         <dir>/spec-<label>-<head7>.md          (only with --spec)
 # Stdout: Input: <path>, Head: <full sha>, Spec: <path> (only with --spec)

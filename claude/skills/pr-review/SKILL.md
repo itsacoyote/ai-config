@@ -51,10 +51,13 @@ already filled in — a bare `/pr-review <n>` is a manual review with no context
   git branch --show-current      # should match headRefName
   ```
 
-  If the current branch matches, review the working tree directly (the QA pass can run tests
-  here). If it does **not** match, do **not** switch branches — fall back to reviewing from the
-  diff (the file's `## Diff` section, or `gh pr diff <n>` without one) and read touched files at
-  the PR's ref; tell the developer the QA pass will be diff-only unless they check the branch out.
+  Then run `git log -1 --format=%H`. The working tree is at the PR head only when that id equals
+  the file's `Head commit:` (or `headRefOid` without a file). A matching branch name is not
+  enough: a local branch behind the remote has the same name. At the PR head, review the working
+  tree directly (the QA pass can run tests here). In every other case, do **not** switch
+  branches — fall back to reviewing from the diff (the file's `## Diff` section, or
+  `gh pr diff <n>` without one) and read touched files at the PR's ref; tell the developer the
+  QA pass will be diff-only unless they check the branch out.
 - **Keep permissions on.** `allowed-tools` is read-only by design. The two consequential
   actions — the QA pass running code, and the final post — surface permission prompts you
   approve. This is what keeps you in the loop. Never route around it.
@@ -127,13 +130,14 @@ which runs code. Two passes are **mandatory**; you choose the rest by what the P
      Without one, run `gh pr diff <n> > <scratchpad>/pr-<n>.diff`, where `<scratchpad>` is the
      session scratchpad folder outside the repository, pass the file's absolute path, and say the
      input is a raw diff file. Say `Checkout: at the PR head` or `Checkout: not at the PR head`,
-     from the branch check in [Before you run](#before-you-run). Tell it to report no security
+     from the head commit check in [Before you run](#before-you-run). Tell it to report no security
      findings; `pr-security` owns that. If the agent can't be dispatched, skip the pass and name it as a setup defect
      above the findings list — never review inline.
    - **`pr-tests` — when the PR changes behavior or adds logic.** Test-quality: is the changed
      behavior actually covered.
-   - **`design-review` — only when the PR touches frontend** (`.tsx/.jsx/.vue/.svelte`, CSS/
-     Tailwind, HTML/templates). Dispatch it **static** unless the developer opts into runtime.
+   - **`design-review` — only when the PR touches frontend**, by the filter in
+     [`design-review`](../design-review/SKILL.md) (`.tsx`, `.jsx`, `.vue`, `.svelte`, `.css`, `.scss`,
+     `.less`, `.html`, `.hbs`, `.ejs`, `.astro`). Dispatch it **static** unless the developer opts into runtime.
      On a non-frontend PR, don't spawn it.
 
 **Dispatch lean.** Hand each pass the diff scope, the intake context, and the `pr-context`
@@ -153,9 +157,9 @@ has none, move the finding to the review `body` (its `What` and `Fix`; for a LOW
 problem and fix text) and note the missing Comment. A finding with no in-hunk location posts its
 Comment in the `body`.
 
-A review pass whose output ends with neither a `Not checked:` line nor a single
-`Could not review:` line is respawned once; if it repeats, it counts as could not review.
-`pr-context` is exempt: it is a work subagent and ends with a status line.
+A review pass's output is checked by the Complete output paragraph of the
+[gate rule](../validate/SKILL.md#gate-rule). `pr-context` is exempt: it is a work subagent and
+ends with a status line.
 
 ### 3. Compile → one findings list
 
@@ -336,7 +340,7 @@ Hard constraints, not guidance.
 - **NEVER resolve, close, or edit a comment thread.** Report what the existing discussion
   settled; don't act on it.
 - **NEVER switch the branch out from under the developer.** You're on the PR branch via
-  `clwt pr <n>`; if you're not, degrade to diff-only review — don't `git checkout` / `gh pr
+  `clwt pr <n>`; if the head commit check in [Before you run](#before-you-run) fails, degrade to diff-only review — don't `git checkout` / `gh pr
   checkout`.
 - **The QA pass verifies behavior; it does not re-run CI's test suites.** It traces and, where
   feasible, exercises the feature in the local worktree (trusted team PR), and reads CI status

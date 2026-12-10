@@ -201,6 +201,32 @@ else
   fi
 fi
 
+# Diverged: local main and origin/main each hold a commit the other lacks. The
+# feature branch is cut from local main, so the local base is the closer one.
+mkclone
+echo l > "$REPO/local.txt"; commitf local-only
+( cd "$SEED" && echo r > remote.txt && git add -A && git commit -qm remote-only && git push -q "$REMOTE" main ) || exit 1
+git_in fetch -q origin
+local_main="$(rev refs/heads/main)"; remote_main="$(rev refs/remotes/origin/main)"
+git_in switch -q -c feature
+echo f > "$REPO/feat.txt"; commitf feat
+head="$(rev HEAD)"
+if [ "$local_main" = "$remote_main" ] ||
+   git_in merge-base --is-ancestor "$local_main" "$remote_main" ||
+   git_in merge-base --is-ancestor "$remote_main" "$local_main"; then
+  not_ok "uses the local main as the base when it and origin/main have diverged (fixture: neither may be an ancestor of the other)"
+else
+  run_ri --out "$OUTD"
+  f="$(input_path)"
+  parse_section "$f" 'Changed files' body > "$TMP/got.files"
+  if [ "$STATUS" = 0 ] && grep -qx "Range: $local_main..$head" "$f" &&
+     grep -qxF "A${TAB}feat.txt" "$TMP/got.files" && ! grep -q 'remote.txt' "$TMP/got.files"; then
+    ok 'uses the local main as the base when it and origin/main have diverged'
+  else
+    not_ok "uses the local main as the base when it and origin/main have diverged (status=$STATUS): $(grep '^Range:' "$f" 2>/dev/null)"
+  fi
+fi
+
 # A dash-leading --base must not reach git as an option: --octopus makes
 # git merge-base print HEAD, which is an empty range that looks like success.
 mkrepo
@@ -224,6 +250,35 @@ if [ "$STATUS" = 0 ] && grep -qx "Range: $c1..$(rev HEAD)" "$f"; then
   ok 'resolves a --base that is a commit id as given'
 else
   not_ok "resolves a --base that is a commit id as given (status=$STATUS): $OUT $ERR"
+fi
+
+section 'diff-scope.sh payload line'
+
+# The whole line is compared: a broken file-list join or a lost (none) fallback
+# changes it.
+mkrepo
+echo a > "$REPO/a.txt"; echo b > "$REPO/b.txt"; commitf two-files
+mb="$(git_in merge-base HEAD main)"; head="$(rev HEAD)"
+DS_OUT="$(cd "$REPO" && sh "$(dirname "$SCRIPT")/diff-scope.sh" 2>"$TMP/stderr")"
+DS_STATUS=$?
+if [ "$DS_STATUS" = 0 ] && [ "$DS_OUT" = "Diff scope: $mb..$head — changed files: a.txt, b.txt" ]; then
+  ok 'diff-scope.sh prints the Diff scope line with the changed files joined by comma and space'
+else
+  not_ok "diff-scope.sh prints the Diff scope line with the changed files joined by comma and space (status=$DS_STATUS): $DS_OUT"
+fi
+
+mkrepo
+head="$(rev HEAD)"
+if [ "$(git_in rev-parse main)" != "$head" ]; then
+  not_ok "diff-scope.sh prints (none) for an empty range (fixture: HEAD must equal main)"
+else
+  DS_OUT="$(cd "$REPO" && sh "$(dirname "$SCRIPT")/diff-scope.sh" 2>"$TMP/stderr")"
+  DS_STATUS=$?
+  if [ "$DS_STATUS" = 0 ] && [ "$DS_OUT" = "Diff scope: $head..$head — changed files: (none)" ]; then
+    ok 'diff-scope.sh prints (none) for an empty range'
+  else
+    not_ok "diff-scope.sh prints (none) for an empty range (status=$DS_STATUS): $DS_OUT"
+  fi
 fi
 
 section 'changed files'
@@ -497,9 +552,9 @@ else
   not_ok "exits 2 on a --base that starts with a dash (status=$s_base)"
 fi
 if [ "$s_missing" = 2 ] && [ "$s_unknown" = 2 ] && [ "$s_label" = 2 ] && [ "$s_noval" = 2 ]; then
-  ok 'exits 2 on a missing --out and on an unknown option'
+  ok 'exits 2 on a missing --out, an unknown option, a bad --label, and a --out with no value'
 else
-  not_ok "exits 2 on a missing --out and on an unknown option (missing=$s_missing unknown=$s_unknown label=$s_label noval=$s_noval)"
+  not_ok "exits 2 on a missing --out, an unknown option, a bad --label, and a --out with no value (missing=$s_missing unknown=$s_unknown label=$s_label noval=$s_noval)"
 fi
 
 mkdir -p "$TMP/empty-out"

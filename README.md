@@ -169,7 +169,7 @@ Shared knowledge in [`claude/references/`](claude/references) that skills point 
 |-----------|---------|
 | `beads.md` | every workflow skill (the beads-required tracking contract, including the canonical label registry — `security-sensitive`, `risk:review-per-task`, `finding:<lens>`, `gap`, `wayfinder:*`) |
 | `diff-scope.md` | the review agents + `validate`/`autorun` (how a spawner pins the change-under-review and passes it to reviewers) |
-| `review-agent-contract.md` | the review agents (`reviewer`, `qa-review`, `design-review`, `plan-review`, `pr-security`, `pr-tests`) — the shared read-only/return-status contract; the output layout is in `review-findings-format.md` |
+| `review-agent-contract.md` | the review agents (`reviewer`, `qa-review`, `design-review`, `plan-review`, `pr-security`, `pr-tests`) — the shared read-only/return-shape contract; the output layout is in `review-findings-format.md` |
 | `review-findings-format.md` | the review agents + `validate`, `pr-review`, `autorun`, `incremental-implementation` (the one layout for findings, ending in a `Not checked:` or `Could not review:` line) |
 | `review-input.sh` | `reviewer` spawners (`validate`, `autorun`, `incremental-implementation`) — writes the review input file and spec file the agent reads; see `diff-scope.md` |
 | `testing-patterns.md` | `writing-tests` |

@@ -18,9 +18,9 @@ This matters because:
 - Multiple agents reviewing the same commit must pin the **identical base**. Without a
   passed scope each agent re-derives merge-base independently, which can diverge if the repo
   state changes between spawns.
-- Pasting diff content into dispatches costs diff×(N+1) tokens and bloats the long-lived
-  orchestrator context. Passing only the pinned scope (a few dozen bytes) keeps the
-  orchestrator lean.
+- Pasting diff content into dispatches to `qa-review` and `design-review` costs diff×(N+1)
+  tokens and bloats the long-lived orchestrator context. Passing only the pinned scope (a few
+  dozen bytes) keeps the orchestrator lean.
 
 ## Payload format in a dispatch
 
@@ -106,7 +106,8 @@ sh ${CLAUDE_SKILL_DIR}/../../references/review-input.sh --out <folder> --label t
   passes these paths to the reviewer.
 - Rewrite the file at each spawn. Never reuse a file from an earlier spawn.
 - When the file says `Uncommitted changes: yes`, commit the work that belongs to the change and run
-  the script again before spawning.
+  the script again before spawning. If the new file still says `yes`, the leftover paths do not
+  belong to the change: the caller names them in the result's `Not checked:` and continues.
 
 The file holds the header lines `Range:`, `Head:`, `Uncommitted changes:`, then the sections
 `## Changed files`, `## Commit messages`, and `## Diff`, in that order. Each section body sits in a
@@ -141,8 +142,7 @@ git diff <base>..<head>           # full diff
 git diff --name-only <base>..<head>   # file list
 ```
 
-`git diff *` is covered by every review agent's existing Bash allowance, so **consuming a
-passed diff scope requires no new agent tool permissions**. The rev-parse / merge-base /
+`qa-review` and `design-review` run `git diff` on the passed range. The rev-parse / merge-base /
 symbolic-ref calls stay in the spawner only — or in an agent's self-derive fallback where
 they are already present.
 
@@ -169,20 +169,8 @@ git diff <the range it prints>
 
 Use `--name-only` on the same range for the file list.
 
-## Rationale — scope, not content
+## Rationale
 
-Each reviewer needs the diff content in its own context regardless; there is no way to avoid
-that cost. What **can** be avoided is:
-
-- The orchestrator holding a copy of the diff (bloats the long-lived context for every
-  subsequent task).
-- N agents each re-deriving the base independently (inconsistency risk, N×symbolic-ref
-  calls).
-- Pasting the full diff into N dispatch messages (diff×(N+1) token overhead, and still
-  doesn't eliminate the per-agent fetch).
-
-Passing only the pinned scope — a single short line — solves all three. The diff content
-lands in each reviewer's context when the reviewer fetches it, and nowhere else. Base
-detection is canonical here; agents link this file rather than duplicating the logic.
-
-This is why there is no separate ADR: the rationale lives in this file.
+`qa-review` and `design-review` get the pinned scope, not the diff, so the orchestrator holds
+no copy of the diff and every agent pins the same base. Base detection is canonical here.
+`reviewer` gets the full diff in its review input file.

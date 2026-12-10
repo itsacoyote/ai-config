@@ -21,6 +21,7 @@
 # each spawn; autorun pins per task), WHICH agents to dispatch, how to read findings.
 #
 # Usage:  diff-scope.sh [--task [<base-sha>]] [--base <branch>] [--range]
+#         (--base applies to branch mode only; with --task it is ignored)
 # Exit:   0 ok; 1 cannot resolve the range; 2 usage.
 
 set -u
@@ -41,7 +42,7 @@ while [ $# -gt 0 ]; do
       [ $# -ge 2 ] || { echo "error: --base needs a branch" >&2; exit 2; }
       [ "${2#-}" = "$2" ] || { echo "error: --base must not start with a dash" >&2; exit 2; }
       BASE_OVERRIDE="$2"; shift 2 ;;
-    -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
     *) echo "error: unknown argument: $1" >&2; exit 2 ;;
   esac
 done
