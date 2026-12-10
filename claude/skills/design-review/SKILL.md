@@ -16,7 +16,7 @@ Non-frontend diffs. If the change touches only backend, CLI, config, or docs —
 
 ## Conditional engagement
 
-Engage **only when the diff touches frontend** — component or markup or style files: `.tsx/.jsx/.vue/.svelte`, CSS/SCSS/Tailwind, and HTML/template files.
+Engage **only when the diff touches frontend**: a changed file that matches the filter below.
 
 Use the caller-passed diff scope (or any path/range specified) to get the file list; for scope derivation and fallback, see [`../../references/diff-scope.md`](../../references/diff-scope.md). Then filter to frontend files:
 

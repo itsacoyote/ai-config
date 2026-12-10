@@ -157,8 +157,9 @@ has none, move the finding to the review `body` (its `What` and `Fix`; for a LOW
 problem and fix text) and note the missing Comment. A finding with no in-hunk location posts its
 Comment in the `body`.
 
-A review pass's output is checked by the Complete output paragraph of the
-[gate rule](../validate/SKILL.md#gate-rule). `pr-context` is exempt: it is a work subagent and
+The Complete output paragraph of the [gate rule](../validate/SKILL.md#gate-rule) decides when a
+pass's output counts as could not review and when to respawn it once; what that does to the
+result is in Compile below. `pr-context` is exempt: it is a work subagent and
 ends with a status line.
 
 ### 3. Compile → one findings list
