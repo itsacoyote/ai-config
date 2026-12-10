@@ -36,7 +36,7 @@ If a spec exists (from `define` / `planning-and-task-breakdown`), review against
 
 - Callers: where the dispatch lets you read the working tree, find the code that uses each changed function and ask what its users now receive or depend on. When the review is from the diff only, skip this and name the gap in `Not checked:`.
 - Load: judge scale against how the code actually runs, as the repo's docs and deploy files show it (a single script run, or many concurrent users). Put that assumption in the summary sentence. With no working tree to read, skip this and name the gap in `Not checked:`.
-- Failing case: a correctness finding names the trigger (the input or the circumstances) and the wrong outcome. Any other finding names the exact code that shows it: the single caller, the unused parameter, the call site a name misleads. Put the case or the code in the finding's `What:` field. Print no `Evidence:` line, because that field is for agents that run commands.
+- Failing case: a correctness finding names the trigger (the input or the circumstances) and the wrong outcome. Any other finding names the exact code that shows it: the single caller, the unused parameter, the call site a name misleads. Put the case or the code in `What:` (for a LOW finding, in its problem text). Print no `Evidence:` line, because that field is for agents that run commands.
 
 ## The review passes
 
