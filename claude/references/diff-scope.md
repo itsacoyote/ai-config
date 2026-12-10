@@ -39,7 +39,7 @@ The line carries:
 Example:
 
 ```
-Diff scope: a1b2c3d4..e5f6a7b8 — changed files: claude/references/diff-scope.md, claude/agents/senior-review.md
+Diff scope: a1b2c3d4..e5f6a7b8 — changed files: claude/references/diff-scope.md, claude/references/diff-scope.sh
 ```
 
 ## How a spawner computes it
@@ -83,7 +83,47 @@ A caller that consumes the diff directly rather than dispatching agents gets jus
 git diff "$(sh ${CLAUDE_SKILL_DIR}/../../references/diff-scope.sh --range)"
 ```
 
-## SHA-resolution boundary (important)
+## Writing the review input file (caller side)
+
+A caller that spawns `reviewer` resolves the range, then writes the review input file with
+`review-input.sh` (this directory) before each spawn. The script calls `diff-scope.sh --range`
+itself, so the caller does not copy the range by hand:
+
+```bash
+sh ${CLAUDE_SKILL_DIR}/../../references/review-input.sh --out <scratchpad-folder> --label validate
+sh ${CLAUDE_SKILL_DIR}/../../references/review-input.sh --out <folder> --label task-<id> --task <base-sha> --spec <task-id> --spec <epic-id>
+```
+
+- `--out` is the session scratchpad folder or a new `mktemp -d` folder. The script exits 1 for a
+  folder inside the repository.
+- It prints `Input: <path>`, `Head: <full sha>`, and `Spec: <path>` (only with `--spec`). The caller
+  passes these paths to the reviewer.
+- Rewrite the file at each spawn. Never reuse a file from an earlier spawn.
+- When the file says `Uncommitted changes: yes`, commit the work that belongs to the change and run
+  the script again before spawning.
+
+The file holds the header lines `Range:`, `Head:`, `Uncommitted changes:`, then the sections
+`## Changed files`, `## Commit messages`, and `## Diff`, in that order. Each section body sits in a
+code fence longer than any backtick run in that body (minimum three), so diff text cannot close its
+own fence. The diff runs with `--no-ext-diff --no-textconv`.
+
+## Dispatch to agents that keep the shell (Contract B2)
+
+`qa-review` and `design-review` keep the shell and read the diff themselves. They are passed:
+
+- the `Diff scope:` line from `diff-scope.sh` for the same range as the input file;
+- the format path;
+- the spec file path, when one exists;
+- for `design-review`, its mode (`validate` and `autorun` use static mode in the parallel spawn).
+
+To confirm findings marked `Evidence: driven`, the orchestrator spawns the agent again with those
+findings. The agent drives only those and answers each in a `Re-check:` list (`fixed | not fixed`),
+then prints `Not checked:`.
+
+The sections below apply only to agents that keep the shell (`qa-review`, `design-review`).
+`reviewer` reads its input file and runs no git command.
+
+## SHA-resolution boundary
 
 **The spawner resolves all SHAs; the agent only diffs.**
 
@@ -106,7 +146,7 @@ When the dispatch includes a diff scope line, use the pinned range directly:
 
 1. Parse `<base>` and `<head>` from the scope line.
 2. Run `git diff <base>..<head>` (or `--name-only`) — do **not** recompute merge-base.
-3. If the diff is empty, return the closing block with `Result: ⛔ Could not review (nothing to review)` (see [the format](review-findings-format.md#closing-block)) and stop.
+3. If the diff is empty, return `Could not review: nothing to review` and stop.
 
 The file list in the scope line is a convenience; the agent may re-derive it with
 `--name-only` against the same range if needed.
