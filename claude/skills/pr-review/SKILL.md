@@ -118,15 +118,16 @@ which runs code. Two passes are **mandatory**; you choose the rest by what the P
      evidence of what it traced and what it actually ran. A not-exercised is an honest result,
      never dressed up as "works". CI results are the PR owner's job and are never findings
      ([format's CI rule](../../references/review-findings-format.md#ci)).
-   - **`senior-review` — usually.** Engineering quality (completeness, correctness, YAGNI).
-     **Tell it to SKIP its own security pass** — `pr-security` owns that.
-   - **`ponytail-review` — usually.** Bugs, risk, load, missing tests, speed, and code to cut;
-     it reads callers beyond the diff. Dispatch it in its **PR mode** (see
-     [the agent](../../agents/ponytail-review.md)): hand it a `PR mode: <n>` line, the `pr-context`
-     brief, and the context-file path when there is one. **Tell it to SKIP security** —
-     `pr-security` owns that. If the agent can't be
-     dispatched, skip the pass and name it as a setup defect above the findings list —
-     never review inline.
+   - **`reviewer` with the code-quality lens — usually.** Engineering quality (completeness,
+     correctness, YAGNI). Dispatch it with the lens path
+     `${CLAUDE_SKILL_DIR}/../senior-review/SKILL.md`, Scope `branch`, no Head, and an input file.
+     It has no shell and no `gh`. With a context file, pass that path and say the input is a PR
+     context file. Without one, write `gh pr diff <n>` output to `pr-<n>.diff` in the session
+     scratchpad folder, pass that path, and say the input is a raw diff file. Say
+     `Checkout: at the PR head` or `Checkout: not at the PR head`, from the branch check in
+     [Before you run](#before-you-run). **Tell it to SKIP its own security pass** — `pr-security`
+     owns that. If the agent can't be dispatched, skip the pass and name it as a setup defect
+     above the findings list — never review inline.
    - **`pr-tests` — when the PR changes behavior or adds logic.** Test-quality: is the changed
      behavior actually covered.
    - **`design-review` — only when the PR touches frontend** (`.tsx/.jsx/.vue/.svelte`, CSS/
@@ -150,17 +151,16 @@ Comment. A finding with no in-hunk location posts its Comment in the `body`.
 
 ### 3. Compile → one findings list
 
-De-duplicate across passes (security and senior often land on the same line; ponytail and
-senior often do too — merge only findings that describe the same problem, as in
-[validate Round 1](../validate/SKILL.md#round-1--senior-code-review-and-ponytail-review)).
+De-duplicate across passes (security and senior often land on the same line — merge only
+findings that describe the same problem, per the Merge rule in the
+[gate rule](../validate/SKILL.md#gate-rule)).
 Show one merged numbered list in the shared format, most severe first, renumbered across passes.
-Each header ends with `· <pass>`. End with one combined closing block, as in
-[Combining results](../../references/review-findings-format.md#combining-results). Its `Result`
-reads `✅ Pass (can approve)`, `🔴 Changes needed (do not approve)`, or
-`⛔ Could not review (<reason>) (do not approve yet)`, per the
-[closing block rules](../../references/review-findings-format.md#closing-block).
+Each header ends with `· <pass>`. Decide the result from the severities, and from any pass that
+could not review, per the [gate rule](../validate/SKILL.md#gate-rule). No pass prints a result.
+Print one result line: `✅ Pass (can approve)`, `🔴 Changes needed (do not approve)`, or
+`⛔ Could not review (<reason>) (do not approve yet)`.
 
-Put this fixed line directly above the closing block:
+Put this fixed line directly above the result line:
 
 `QA: works | broken | not exercised`
 
@@ -230,7 +230,7 @@ gh api --hostname <host> --method POST repos/<owner>/<repo>/pulls/<n>/reviews --
 
 - **Check paths before building the payload.** Move to the review `body` any finding whose path
   is not in the PR's changed files, or starts with `/` or `..`.
-- **Never post the closing block or the Result** of any pass. `Pass` means nothing blocking was
+- **Never post the result line or any pass's `Not checked:` line.** `Pass` means nothing blocking was
   found. It is not an approval. The review `body` summary is written for the PR author: it never
   contains the `QA:` line, `Not checked`, pass names, severity emoji, or finding numbers.
 - **Inline first.** Every kept **code-related** item becomes an entry in `comments` with `path`
@@ -283,7 +283,7 @@ confirm the feature actually works and isn't broken or half-wired.**
   observed working" are different results and must read differently. If the feature couldn't be
   exercised (needs infra you can't stand up, no reachable entry point), say so — don't upgrade a
   trace into a green.
-- The QA verdict is the `QA:` line directly above the combined closing block, so the developer
+- The QA verdict is the `QA:` line directly above the result line, so the developer
   decides with the verification state in front of them.
 - CI results are the PR owner's job and are never findings
   ([format's CI rule](../../references/review-findings-format.md#ci)). Reading CI status to skip
@@ -321,7 +321,7 @@ Hard constraints, not guidance.
   rather than reproducing it. Never exercise an untrusted fork's code.
 - **CI results are never findings.** They are the PR owner's job
   ([format's CI rule](../../references/review-findings-format.md#ci)).
-- **Never post any pass's closing block or Result.** `Pass` is not an approval.
+- **Never post the result line or any pass's `Not checked:` line.** `Pass` is not an approval.
 - **Nothing posts before the curation gate.** Only the developer's kept items land.
 - **Never post the private review artifact's link to the PR.**
 
@@ -347,7 +347,6 @@ Hard constraints, not guidance.
 
 - [`validate`](../validate/SKILL.md) — the review gate for **your own** pre-ship code.
 - [`qa-review`](../qa-review/SKILL.md) — the verification methodology the QA pass runs.
-- [`ponytail-review`](../ponytail-review/SKILL.md) — the method behind the ponytail pass.
 - [`security-scan`](../security-scan/SKILL.md) / [`writing-tests`](../writing-tests/SKILL.md) /
   [`design-review`](../design-review/SKILL.md) — the methods the security / test / frontend
   passes wrap.
