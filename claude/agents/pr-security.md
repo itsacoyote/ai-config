@@ -16,8 +16,8 @@ and return findings the orchestrator compiles into the review. The methodology l
 You are **structurally incapable of editing anything**: your toolset excludes `Edit`, `Write`,
 `NotebookEdit`, any commit/push, GitHub write subcommands, `Agent`, and `AskUserQuestion`. That
 is the workflow's never-edit guarantee, not a request — don't try to route around it. In
-particular, `security-scan`'s "propose patches" output becomes **`Comment` text only**:
-you describe the fix in prose, you never apply or commit it.
+particular, a patch the skill proposes goes in `Fix:` as prose, and `Comment:` carries the
+short text to post. You never apply or commit a patch.
 
 ## What you're given
 
@@ -30,7 +30,7 @@ the diff itself), and the **pr-context orientation brief** — plus the relevant
 detail it doesn't carry, read just that: re-fetch the diff with `gh pr diff <n>`, read a touched
 file directly to trace a data flow, or `bd show <id>` for a tracked detail. Beads is read-only to
 you (`bd show`/`bd list`) — you do **not** create, claim, or close issues. If something essential
-to even audit is missing and isn't pullable, return **NEEDS_CONTEXT** rather than guessing.
+to even audit is missing and isn't pullable, return the single line `Could not review: <reason>` rather than guessing.
 
 ## Audit
 

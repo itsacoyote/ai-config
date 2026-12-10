@@ -1,6 +1,6 @@
 ---
 name: security-scan
-description: Use to audit a code change for security vulnerabilities — injection flaws, authentication and access-control bugs, secrets exposure, weak cryptography, insecure dependencies, and business-logic issues. Reasons about data flows and component interactions like a security researcher (not pattern-matching), across JavaScript, TypeScript, and Ruby.
+description: Use when a code change needs a security audit for security vulnerabilities — injection flaws, authentication and access-control bugs, secrets exposure, weak cryptography, insecure dependencies, and business-logic issues. Reasons about data flows and component interactions like a security researcher (not pattern-matching), across JavaScript, TypeScript, and Ruby.
 allowed-tools: Read Grep Glob
 ---
 
@@ -39,7 +39,7 @@ The caller passes a file that holds the change. The dispatch names its shape:
 
 - a review input file: `Range:`, `Head:`, and `Uncommitted changes:` lines, then the sections `## Changed files`, `## Commit messages`, `## Diff`; an empty section holds `(none)` inside its fence;
 - a PR context file: the diff is its `## Diff` section, the files its `## Changed files` section;
-- a raw diff file: the whole file is the diff.
+- a raw diff file: the whole file is the diff; take the file list from its file header lines.
 
 Read the file to its end. Run no command. When a person invokes this skill directly, the session first writes the file with [`review-input.sh`](../../references/review-input.sh); see [`diff-scope.md`](../../references/diff-scope.md#writing-the-review-input-file-caller-side). When a person names a path instead, scan that path with Read, Grep, and Glob.
 
@@ -47,12 +47,12 @@ The primary scan targets the changed files. Other files are read only for contex
 
 When the dispatch has a focus hint (ids of `security-sensitive` tasks and their owned files), read those files first. The rest of the change stays in scope.
 
-When the dispatch says the review is from the diff only, skip every step below that reads a file outside the diff and name the gap in `Not checked:`.
+When the dispatch says the checkout is not at the PR head, or that the review is from the diff only, the checkout is not readable: skip every step below that reads a file outside the diff and name the gap in `Not checked:`. "Where the checkout is readable" below means any other case.
 
 Then:
 
 - Identify the language and framework from the changed files and, where the checkout is readable, `package.json` or `Gemfile`.
-- Read `references/language-patterns.md` for language-specific patterns.
+- Read [`references/language-patterns.md`](references/language-patterns.md) for language-specific patterns.
 
 ### Step 2 — Dependency Audit
 
@@ -60,8 +60,8 @@ Audit dependencies before source code:
 
 - **Node.js**: the `package.json` and `package-lock.json` changes in the diff. Where the checkout is readable, also the lockfile entries they resolve to.
 - **Ruby**: the `Gemfile` and `Gemfile.lock` changes in the same way.
-- Flag packages with known CVEs, deprecated crypto libraries, or suspiciously old pinned versions.
-- Read `references/vulnerable-packages.md` for a curated watchlist.
+- Flag packages with known CVEs, deprecated crypto libraries, or suspiciously old pinned versions. An outdated dependency with no known vulnerability is LOW.
+- Read [`references/vulnerable-packages.md`](references/vulnerable-packages.md) for a curated watchlist.
 
 ### Step 3 — Secrets and Exposure
 
@@ -72,11 +72,11 @@ Scan every changed file, including config, env, CI/CD, Dockerfiles, and IaC, for
 - Secrets in comments or debug logs
 - Cloud credentials (AWS, GCP, Azure, Stripe, Twilio, and similar)
 - Database connection strings with credentials embedded
-- Read `references/secret-patterns.md` for regex patterns and entropy heuristics.
+- Read [`references/secret-patterns.md`](references/secret-patterns.md) for regex patterns and entropy heuristics.
 
 ### Step 4 — Vulnerability Deep Scan
 
-This is the core scan. Reason about the code; do not only pattern-match. Read `references/vuln-categories.md` for details on each category.
+This is the core scan. Reason about the code; do not only pattern-match. Read [`references/vuln-categories.md`](references/vuln-categories.md) for details on each category.
 
 **Injection Flaws**
 
@@ -139,7 +139,7 @@ For each finding:
 
 ### Step 7 — Report
 
-Output the findings in the layout of [`review-findings-format.md`](../../references/review-findings-format.md), most severe first. Security-specific guidance is in `references/report-format.md`. For a blocking finding (CRITICAL, HIGH, MEDIUM), `Fix:` holds a concrete patch: the vulnerable line and the fixed line, in the original code style. Apply no patch.
+Output the findings in the layout of [`review-findings-format.md`](../../references/review-findings-format.md), most severe first. Security-specific guidance is in [`references/report-format.md`](references/report-format.md). For a blocking finding (CRITICAL, HIGH, MEDIUM), `Fix:` holds a concrete patch: the vulnerable line and the fixed line, in the original code style. Apply no patch.
 
 ## Severity Guide
 
@@ -165,13 +165,13 @@ Emoji: see [`review-findings-format.md`](../../references/review-findings-format
 
 Load these as needed:
 
-- `references/vuln-categories.md`: every vulnerability category with detection signals, safe patterns, and escalation checkers
+- [`references/vuln-categories.md`](references/vuln-categories.md): every vulnerability category with detection signals, safe patterns, and escalation checkers
   - Search patterns: `SQL injection`, `XSS`, `command injection`, `SSRF`, `BOLA`, `IDOR`, `JWT`, `CSRF`, `secrets`, `cryptography`, `race condition`, `path traversal`
-- `references/secret-patterns.md`: regex patterns, entropy-based detection, and CI/CD secret risks
+- [`references/secret-patterns.md`](references/secret-patterns.md): regex patterns, entropy-based detection, and CI/CD secret risks
   - Search patterns: `API key`, `token`, `private key`, `connection string`, `entropy`, `.env`, `GitHub Actions`, `Docker`, `Terraform`
-- `references/language-patterns.md`: framework-specific patterns for JavaScript, TypeScript, and Ruby
+- [`references/language-patterns.md`](references/language-patterns.md): framework-specific patterns for JavaScript, TypeScript, and Ruby
   - Search patterns: `Express`, `React`, `Next.js`, `Rails`
-- `references/vulnerable-packages.md`: curated CVE watchlist for npm and Rubygems
+- [`references/vulnerable-packages.md`](references/vulnerable-packages.md): curated CVE watchlist for npm and Rubygems
   - Search patterns: `lodash`, `axios`, `jsonwebtoken`, `nokogiri`, `CVE`
-- `references/report-format.md`: security guidance for the shared findings format: dependency and secrets findings, patch text, confidence
+- [`references/report-format.md`](references/report-format.md): security guidance for the shared findings format: dependency and secrets findings, patch text, confidence
   - Search patterns: `report`, `format`, `template`, `finding`, `patch`, `summary`, `confidence`
