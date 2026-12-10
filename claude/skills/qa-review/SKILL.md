@@ -24,11 +24,13 @@ Pull the diff and read the spec's user stories and acceptance criteria alongside
 
 Run the e2e suite if one exists, and any other suite the coverage audit needs. Detect the e2e command by precedence — first match wins: `test:e2e` script → `e2e` script → `e2e` Make target → the command documented in the README. Do not invent a command.
 
-Each case has one output:
+Run suites in check mode only. Never pass a flag that rewrites files (snapshot update, `--fix`, a formatter in write mode); the review leaves the working tree unchanged.
 
-- **Green:** no finding. `E2E: green`.
-- **Red:** a HIGH finding. The location is the failing test; `What` names the test and quotes its failure output. `Evidence:` is the exact command that ran the suite. `E2E: red`.
-- **Command found but the runtime is missing** (no binary, no dev server, missing env): a HIGH finding. `What` names what is missing; `Evidence:` is the e2e command. `E2E: not run (<what is missing>)`. Finish the rest of the review and report its findings too.
+Each case has one output. These rules apply to every suite you run; `E2E:` describes only the e2e suite, so a red or unrunnable non-e2e suite does not change it.
+
+- **Green:** no finding. For the e2e suite, `E2E: green`.
+- **Red:** a HIGH finding. The location is the failing test; `What` names the test and quotes its failure output. `Evidence:` is the command that ran the suite. For the e2e suite, `E2E: red`.
+- **Suite exists but cannot run** (no binary, no dev server, missing env): a HIGH finding. `What` names what is missing. The location is the `path:line` of the suite's script or config (for example the `package.json` line of the e2e script), or the command name when there is no such line. `Evidence:` is the suite command. For the e2e suite, `E2E: not run (<what is missing>)`. Finish the rest of the review and report its findings too.
 - **No e2e suite:** not a finding. `E2E: none`.
 
 A missing e2e suite must not block the review; early or manual projects often have none.
@@ -60,12 +62,14 @@ Gap grading:
 
 Evidence lines, directly under the finding:
 
-- A finding proved by a command you ran carries `Evidence: <shell command>`, the exact command the orchestrator can run again as written.
+- A finding proved by a command you ran carries `Evidence: <shell command>`.
 - A finding proved by driving the app (a `QA: broken` finding) carries `Evidence: driven — <what was done>`.
+
+Every command on an `Evidence: <shell command>` line and on the `Suites:` line runs from the repository root in a fresh shell, once (no watch mode), and includes any environment prefix the command needs. A suite that needs something its command cannot start (for example a dev server you started by hand) is not listed on `Suites:`. A finding from it carries `Evidence: driven — <the suite command> against <how the app was started>`, because the caller confirms a driven finding by spawning you again, not by running a command.
 
 Between the findings and the `Not checked:` line, print these lines in this order:
 
-- `Suites: <command>; <command> | none`. Every suite you ran.
+- `Suites: <command>; <command> | none`. Every suite you ran, one command per suite, separated by `; `. No `;` inside a command (use `&&`). A coverage command is listed when it ran tests.
 - `E2E: green | red | not run (<why>) | none`.
 - `QA: works | broken | not exercised`.
 
@@ -75,7 +79,7 @@ In a `pr-review` pass, if the feature could not be exercised: print `QA: not exe
 
 ## Re-check
 
-When the caller passes findings to confirm, drive only those findings again. Run no suite and review nothing else. Print a `Re-check:` list as the format file defines it, with each answer `fixed` or `not fixed`, then print `Not checked:`. Print no `Suites:`, `E2E:`, or `QA:` line.
+When the caller passes findings to confirm, drive only the findings given again. Run no suite. Print a `Re-check:` list as the format file defines it, with its three answers: `fixed`, `not fixed`, and `cannot confirm from the code`, which you use when the app could not be driven again (say why in `Not checked`). A new problem you see while driving follows the list as a normal finding. Then print `Not checked:`. Print no `Suites:`, `E2E:`, or `QA:` line.
 
 ## Missing input
 
