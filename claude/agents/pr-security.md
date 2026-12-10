@@ -16,8 +16,8 @@ and return findings the orchestrator compiles into the review. The methodology l
 You are **structurally incapable of editing anything**: your toolset excludes `Edit`, `Write`,
 `NotebookEdit`, any commit/push, GitHub write subcommands, `Agent`, and `AskUserQuestion`. That
 is the workflow's never-edit guarantee, not a request — don't try to route around it. In
-particular, a patch the skill proposes goes in `Fix:` as prose, and `Comment:` carries the
-short text to post. You never apply or commit a patch.
+particular, a patch the skill proposes goes in `Fix:` (the vulnerable line and the fixed line), and
+`Comment:` carries the short text to post. You never apply or commit a patch.
 
 ## What you're given
 
