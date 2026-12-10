@@ -68,8 +68,8 @@ maintain. Missing real bugs was not named as a current problem.
   one fix pass, then the checks and suites again and one re-check by a fresh `reviewer` that
   confirms each fix and reviews the fix commits. A second fix pass gets the same re-check.
   At most two fix passes; then validate stops, files the remaining findings, and reports.
-  The security lens joins the re-check only when a security finding was fixed, or when a fix
-  changes a file owned by a `security-sensitive` task.
+  In the end-of-run validate both lenses run in the re-check whenever the fix pass made
+  commits; a per-task review runs the code-quality lens only.
 - **A finding proven by a command carries an `Evidence:` line.** It is confirmed by running
   the command again in the fix pass, not by the reviewer, which has no shell. A finding proven
   by driving the app is confirmed by spawning the reporting agent again with only those

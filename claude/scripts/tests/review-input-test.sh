@@ -305,6 +305,26 @@ else
   not_ok "lists a non-ASCII file name unquoted and a rename with both paths: $(cat "$TMP/got.files")"
 fi
 
+# A name with a newline, a backtick and a double quote: git writes it as one C-quoted
+# line, so the name cannot add a line or a heading to the file. The sections after
+# it must still match what git prints.
+mkrepo
+odd_name="$(printf 'x\n`y"z.txt')"
+echo x > "$REPO/$odd_name"; commitf odd-name
+run_ri --out "$OUTD"
+f="$(input_path)"
+parse_section "$f" 'Changed files' body > "$TMP/got.files"
+want_line="A${TAB}"'"x\n`y\"z.txt"'
+head="$(rev HEAD)"; mb="$(git_in merge-base HEAD main)"
+diff_file "$mb..$head"
+git_in log --format='commit %H%n%B' "$mb..$head" > "$TMP/want.log"
+if [ "$STATUS" = 0 ] && [ "$(wc -l < "$TMP/got.files" | tr -d ' ')" = 1 ] && [ "$(cat "$TMP/got.files")" = "$want_line" ] &&
+   body_equals "$f" 'Commit messages' "$TMP/want.log" && body_equals "$f" Diff "$TMP/want.diff"; then
+  ok 'lists a file name with a newline, a backtick and a double quote as one quoted line and keeps the later sections intact'
+else
+  not_ok "lists a file name with a newline, a backtick and a double quote as one quoted line and keeps the later sections intact (status=$STATUS): $(cat "$TMP/got.files")"
+fi
+
 section 'fences'
 
 mkrepo
@@ -370,6 +390,20 @@ if body_equals "$f" 'Commit messages' "$TMP/want.log" && body_equals "$f" Diff "
   ok 'keeps a commit message that contains a heading line inside its fence'
 else
   not_ok 'keeps a commit message that contains a heading line inside its fence'
+fi
+
+# A commit message with a run of five backticks must not close its own fence.
+mkrepo
+echo n > "$REPO/n.txt"; commitf 'msg with ````` run'
+run_ri --out "$OUTD"
+f="$(input_path)"
+head="$(rev HEAD)"; mb="$(git_in merge-base HEAD main)"
+git_in log --format='commit %H%n%B' "$mb..$head" > "$TMP/want.log"
+flen="$(fence_len "$f" 'Commit messages')"
+if [ "$STATUS" = 0 ] && grep -q '`````' "$TMP/want.log" && [ "$flen" -ge 6 ] && body_equals "$f" 'Commit messages' "$TMP/want.log"; then
+  ok 'keeps a commit message with a run of five backticks inside a longer fence'
+else
+  not_ok "keeps a commit message with a run of five backticks inside a longer fence (status=$STATUS, fence length: $flen)"
 fi
 
 section 'program-running diff options'
@@ -453,10 +487,11 @@ fi
 mkrepo
 echo n > "$REPO/n.txt"; commitf feat
 run_ri --out "$OUTD" --spec missing
-if [ "$STATUS" = 1 ]; then
-  ok 'exits 1 when bd show fails for a spec id'
+# ls -A: the script's work folder is a dot folder, and a leftover input file would show too.
+if [ "$STATUS" = 1 ] && [ -z "$(ls -A "$OUTD")" ]; then
+  ok 'exits 1 when bd show fails for a spec id and leaves nothing in --out'
 else
-  not_ok "exits 1 when bd show fails for a spec id (status=$STATUS)"
+  not_ok "exits 1 when bd show fails for a spec id and leaves nothing in --out (status=$STATUS, files: $(ls -A "$OUTD"))"
 fi
 run_ri --out "$OUTD" --spec --label
 if [ "$STATUS" = 2 ]; then
