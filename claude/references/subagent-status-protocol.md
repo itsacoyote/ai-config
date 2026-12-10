@@ -7,10 +7,9 @@ anything. So a subagent **never hangs and never asks**: it finishes its turn wit
 statuses below, and the orchestrator (the only party that talks to the human) decides what
 happens next.
 
-This is the protocol for *work* subagents. Reviewer subagents return the shared format in
-[`review-findings-format.md`](review-findings-format.md); the `STATUS:` line that ends it is
-this protocol. The Return shape below does not apply to them: a reviewer puts its reason in
-`Result:`, and `STATUS:` is its last line, with no `Summary:` or `Reason:` after it.
+This is the protocol for work subagents: `implementer`, `pr-context`, and the research lens
+agents. Review agents follow [`review-findings-format.md`](review-findings-format.md) and
+print no `STATUS:` line.
 
 ## The statuses
 
@@ -39,7 +38,7 @@ acceptance criteria without a design decision. Tried: <what>. Need: <what>.
 - **Subagents always return a status — never hang, never ask the human.** The orchestrator
   owns every human touchpoint (permission approvals, the Define/PR gates, exception-stops).
 - **Bounded retries.** `NEEDS_CONTEXT` re-dispatches and fix loops are bounded — align with
-  the cap in the `validate` skill (3 iterations). After the bound, treat it as `BLOCKED` and
+  the cap in the `validate` skill (2 fix passes). After the bound, treat it as `BLOCKED` and
   escalate to the human rather than looping again.
 - **A subagent that can't decide picks `BLOCKED` and explains** — surfacing uncertainty is
   cheaper than guessing wrong.
