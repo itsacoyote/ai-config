@@ -15,7 +15,7 @@ print no `STATUS:` line.
 
 | Status | Meaning | Orchestrator response |
 |---|---|---|
-| **DONE** | Work complete; tests/checks pass; committed (if the task produces commits). | Proceed — run review per cadence, then advance to the next task. |
+| **DONE** | Work complete; tests/checks pass; committed (if the task produces commits). | Proceed — review the task if it carries `risk:review-per-task`, then advance to the next task. |
 | **DONE_WITH_CONCERNS** | Complete, but the subagent flags something — a smell, a risk, a deviation from the plan, work it noticed but didn't do. | Read the concerns. If correctness-related, address before advancing. If observational, note it (file a follow-up issue) and continue. |
 | **NEEDS_CONTEXT** | Cannot finish without information the orchestrator can supply — a decision, a missing interface, an ambiguous spec point. | Provide the missing context and **re-dispatch the same task** (counts against the bounded-retry budget). |
 | **BLOCKED** | Cannot proceed, and re-dispatching as-is won't help — flawed plan, oversized task, environmental failure, or an unpassable permission denial. | Diagnose the root cause (context gap / oversized / flawed plan / environment), then respond: split the task, fix the plan, or **HALT and surface to the human**. Never force a blind retry. |
