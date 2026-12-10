@@ -24,10 +24,9 @@ runs them after Define.
   proceed without beads — and tell the user to run the `setup-beads` skill, then retry.
 - An **approved spec must be in context** (a beads epic from `define`). If there
   isn't one, stop and point the user at `define` — autorun does not replace gate 1.
-- **Run from the main session.** autorun spawns the `implementer` agent, the `plan-review`
-  agent, and the `senior-review`/`design-review`/`qa-review` agents, plus `ponytail-review`
-  (per non-trivial task) and `security-scan` (per-task on `security-sensitive` tasks) —
-  subagents can't spawn subagents.
+- **Run from the main session.** autorun spawns the `implementer` and `plan-review` agents,
+  `reviewer` and `design-review` for a task labelled `risk:review-per-task`, and the agents
+  `validate` spawns at the end — subagents can't spawn subagents.
 - **Two human gates only:** Define (already done) and the **PR review** at the end.
   Everything between is autonomous reasoning + *supervised execution* (you approve permission
   prompts) + exception-stops. Keep permissions **on** — a recommended allowlist keeps the
@@ -58,8 +57,8 @@ runs them after Define.
 `research`, `validate`, and `document` are `disable-model-invocation` skills — autorun **cannot
 fire them through the Skill tool** (the model can't invoke a `disable-model-invocation` skill, and
 there is no skill-to-skill trigger). Compose each by **reading its `SKILL.md` and following it**
-directly — including spawning the agents that skill directs — so its current content (e.g.
-`validate`'s security backstop) always applies. `planning-and-task-breakdown` is model-invocable
+directly — including spawning the agents that skill directs — so its current content always
+applies. `planning-and-task-breakdown` is model-invocable
 and runs normally.
 
 Advance only when the previous step's output is in hand. An exception-stop (see below) can
@@ -74,18 +73,21 @@ written. It reads the spec from the epic and the tasks / file map from its child
 This is the pre-build mirror of `validate`:
 **autonomous, not a third human gate.**
 
-Dispatch it with the format path
-`${CLAUDE_SKILL_DIR}/../../references/review-findings-format.md`. Triage its closing block (gate
-rule: [validate](../validate/SKILL.md#review-format-and-gate-rule)):
+Dispatch it with the epic id and the format path
+`${CLAUDE_SKILL_DIR}/../../references/review-findings-format.md`. Decide from the severities per
+the [gate rule](../validate/SKILL.md#gate-rule); its Plan gate paragraph says how `Re-Define:` and
+a missing `Re-Define:` line count.
 
-- **`Result: ✅ Pass`** → proceed to the implement loop.
-- **`Result: ⛔ Could not review`**, or `Changes needed` with no `Re-Define:` line → follow validate's gate rule (treat a missing line like a missing closing block). Do not proceed.
-- **`Result: 🔴 Changes needed` with `Re-Define: no`** (a missing task, a leaky interface, wrong
-  sequencing) → **you revise the plan** — adjust the beads tasks / file map (you own the beads lifecycle) — and
-  re-spawn `plan-review`. **Bounded to 3 iterations, same stop rule as Validate.**
-- **`Re-Define: yes`, or still `Changes needed` after 3 iterations** → **exception-stop** (see below): halt and surface to the human. This is the
-  existing safety-halt, **not** a new routine human gate — revising the plan can't fix a flawed
-  premise, so the human decides.
+- **`Re-Define: yes`** → **exception-stop** (see below): halt and surface to the human. Revising
+  the plan can't fix a flawed premise, so the human decides. This is the existing safety-halt,
+  **not** a new routine human gate.
+- **Could not review** (per the Complete output and Plan gate paragraphs of the gate rule) → do
+  not proceed.
+- **A blocking finding with `Re-Define: no`** (a missing task, a leaky interface, wrong
+  sequencing) → **you revise the plan** — adjust the beads tasks / file map (you own the beads
+  lifecycle) — and re-spawn `plan-review` after each revision. If the review after the third
+  revision has any blocking finding (new or carried), **exception-stop**.
+- **No blocking finding** → proceed to the implement loop.
 
 The orchestrator owns the plan revisions; `plan-review` only reviews and reports (read-only on
 code and on the plan).
@@ -99,17 +101,23 @@ point — would otherwise be skipped on resume. Pull it back in before taking ne
 ```
 # resume: reclaim anything left in progress from a prior run
 for each in_progress task under the epic (claimed, not closed):
-  re-dispatch it (DISPATCH below); on a passing review, bd close <id>
+  read its base: the latest `review-base: <sha>` line from `bd comments <id>`
+  no such comment: run `git rev-parse HEAD` and record it with `bd comment <id> "review-base: <sha>"`;
+    commits from before the interruption are not in its review (say so in the developer line)
+  re-dispatch it (DISPATCH below) and handle the returned status as in the loop below
 
 # then drain ready work
-while `bd ready` lists an implementable task (skip the epic / non-leaf issues):
+while `bd ready` lists an implementable task (skip the epic / non-leaf issues, and issues labelled `finding:*`, which wait for the developer's decision):
   pick the highest-priority ready task
   bd update <id> --claim
+  run `git rev-parse HEAD`, then record it with `bd comment <id> "review-base: <sha>"`
   spawn the `implementer` agent (Agent tool) with the DISPATCH below
   on the implementer's returned status:
-    DONE               → review per cadence; on pass, bd close <id>
-    DONE_WITH_CONCERNS → triage: fix correctness before closing; file follow-up issues for the rest
-    NEEDS_CONTEXT      → supply what's missing, re-dispatch the same task (bounded: 3, then exception-stop)
+    DONE               → per-task review if the task has `risk:review-per-task`; then bd close <id>
+    DONE_WITH_CONCERNS → triage: fix correctness first, file follow-up issues for the rest;
+                         then per-task review if the task has `risk:review-per-task`; then bd close <id>
+    NEEDS_CONTEXT      → supply what's missing, re-dispatch the same task with its recorded base
+                         (bounded: 3, then exception-stop)
     BLOCKED            → exception-stop: halt and surface to the human
   continue to the next ready task
 ```
@@ -129,65 +137,50 @@ more on a need-to-know basis.* Do **not** paste the whole plan or sibling tasks 
 dispatch — that lean dispatch is the point (it keeps both contexts small). The implementer
 pulls anything extra it needs from beads itself.
 
-### Review after each task
+## Per-task review
 
-After a task returns DONE, review it according to the cadence (hybrid by default — see
-"Review cadence"). Risky tasks are reviewed immediately; the rest are covered by the
-always-run `validate` pass at the end. Only `bd close` a task once its review passes. For each task reviewed per-task, show the
-developer one line naming the task ID, then the task's merged findings list in its final state and one
-combined closing block, per [Combining results](../../references/review-findings-format.md#combining-results).
+**Trigger.** A task is reviewed after it returns DONE or DONE_WITH_CONCERNS only when it carries the
+`risk:review-per-task` label (`bd show <id>`). The label is the only trigger autorun applies on
+its own. A task without it is covered by the `validate` pass at the end, and there is no
+per-task security scan.
 
-## Review cadence
+**Launch override.** A review instruction the developer gave at launch still applies, with the
+same per-task review — e.g. *"review every task"*, *"only validate at the end"*, *"review tasks
+3 and 7 individually"*. The end-of-run `validate` runs regardless.
 
-Hybrid by default, overridable at launch. Four reviewers, four triggers — each independent:
+**Dispatch.**
+1. Pick a folder outside the repository: the session scratchpad folder, or a new one from
+   `mktemp -d` (its own command). Write the files, where `<base-sha>` is the task's recorded
+   `review-base`. A task whose range has no commits is not reviewed; say so in the developer
+   line. `git rev-list --count <base-sha>..HEAD` prints `0` for an empty range:
 
-- **`ponytail-review` (default, every non-trivial task):** a per-task pass for bugs, risk,
-  missing tests, and code to cut. Runs on every task that touches more than a trivial config
-  change; skipped only for XS/documentation-only tasks. The `ponytail-review` agent must be
-  installed in `~/.claude/agents/`; if it can't be dispatched, **stop and report a setup
-  defect** — never fall back to an inline or `general-purpose` review.
-- **`senior-review` (per-task on `risk:review-per-task` tasks):** triggered by the task's
-  `risk:review-per-task` label — set for sensitive or high-blast-radius work (auth, payments,
-  migrations, public API, crypto, concurrency). Tasks without the label are not reviewed
-  individually — the always-run `validate` pass covers them. (Legacy epics may carry the body
-  marker `Risk: review-per-task` instead — see the labels registry in
-  [`claude/references/beads.md`](../../references/beads.md).)
-- **`security-scan` agent (per-task on `security-sensitive` tasks):** triggered by the
-  task's `security-sensitive` label — **independent of and orthogonal to the risk label**. A
-  task labelled `security-sensitive` gets a `security-scan` run per-task regardless of whether
-  it also carries `risk:review-per-task`. A typical auth task carries both labels: both
-  `senior-review` and `security-scan` run as separate passes.
-- **`qa-review` (reserved for end-of-run `validate`):** not spawned per-task; the always-run
-  `validate` pass at the end covers test quality and behavioral completeness.
+   ```bash
+   sh ${CLAUDE_SKILL_DIR}/../../references/review-input.sh --out <folder> --label task-<id> --task <base-sha> --spec <task-id> --spec <epic-id>
+   ```
 
-Escalate any task to per-task senior-review on your own judgment too (e.g. the implementer
-returned DONE_WITH_CONCERNS, or it touched more than its file-map slice).
+   If the input file says `Uncommitted changes: yes`, follow the
+   [uncommitted-changes rule](../../references/diff-scope.md#writing-the-review-input-file-caller-side)
+   (`Skill(git-commit)` first). Name leftover paths in the result's `Not checked:`.
+2. Spawn `reviewer` (Agent tool) with the code-quality lens
+   `${CLAUDE_SKILL_DIR}/../senior-review/SKILL.md`, Scope `task`, the input file (named as a
+   review input file), its `Head:`, the spec file, and the format path
+   `${CLAUDE_SKILL_DIR}/../../references/review-findings-format.md`, all as absolute paths.
+3. In the same turn, spawn `design-review` in static mode when the `## Changed files` section of the
+   input file lists a frontend file (the filter in [`design-review`](../design-review/SKILL.md)). Pass it
+   the `Diff scope:` line from
+   `sh ${CLAUDE_SKILL_DIR}/../../references/diff-scope.sh --task <base-sha>`, the format path, and
+   the spec file.
 
-- **Launch override:** honor a cadence instruction passed at launch over the default — e.g.
-  *"review every task"*, *"only validate at the end"*, *"review tasks 3 and 7 individually"*.
-  The end-of-run `validate` runs regardless.
-- **How a per-task review runs:** reuse the `validate` loop shape on just that task's change —
-  spawn the applicable reviewers (`ponytail-review` always; `senior-review` for risky;
-  `security-scan` for security-sensitive; `design-review` for frontend-risky tasks that touch
-  components/markup/styles), apply fixes, re-review, **bounded to 3 iterations**. Don't
-  `bd close` the task until its review passes.
+**Decide.** Merge and decide per the [gate rule](../validate/SKILL.md#gate-rule). With blocking
+findings, run steps 5 to 7 of [validate](../validate/SKILL.md#steps) for this task: you fix and
+commit (step 5), at most two fix passes, each followed by a re-check that takes the spec file from
+this dispatch; no security reviewer joins the re-check (Commits paragraph of the gate rule).
+When nothing blocking is open, control returns here and you run `bd close <id>`. Findings still
+open after the second fix pass are filed as step 7 and the Filing paragraph say, then
+**exception-stop**.
 
-  A task passes when its combined `Result: ✅ Pass` holds after overrules. Handle `Could not review`
-  and each `STATUS:` per [validate's gate rule](../validate/SKILL.md#review-format-and-gate-rule).
-  Include the format path
-  `${CLAUDE_SKILL_DIR}/../../references/review-findings-format.md` in every reviewer dispatch.
-  Apply the merge and overrule rules of
-  [validate Round 1](../validate/SKILL.md#round-1--senior-code-review-and-ponytail-review)
-  to the per-task findings. The overrule rule applies even when `ponytail-review` runs alone.
-  When `security-scan` also runs on the task, tell `ponytail-review` to skip security.
-
-  Each reviewer is dispatched with the **task's pinned commit range** as the diff scope
-  (per [`claude/references/diff-scope.md`](../../references/diff-scope.md)): `base` = the
-  commit before the implementer's first commit for this task, `head` = `git rev-parse HEAD`
-  at spawn time. **Recompute the scope on each re-spawn** — fix commits move HEAD, so a
-  scope pinned at the first spawn would miss them. The end-of-run `validate` pass computes
-  its own branch scope (merge-base of HEAD and default branch); don't pass a per-task range
-  there.
+**Show the developer**, per reviewed task: one line with the task id, the merged list in its
+final state, and the result block from the Result paragraph of the gate rule.
 
 ## Models (per-role knob)
 
@@ -195,7 +188,7 @@ Each subagent runs on the model best suited to its role, overridable at launch:
 
 - **implementer** → a fast/capable model (the agent defaults to Sonnet).
 - **plan-review** → Opus (its own frontmatter default) — the design gate wants the strong model.
-- **reviewers** (`senior-review` → Opus, `design-review` → Opus, `qa-review` → Sonnet, `ponytail-review` → Sonnet, `security-scan` → Opus) → their own frontmatter defaults.
+- **reviewers** (`reviewer` → Opus, `design-review` → Opus, `qa-review` → Opus) → their own frontmatter defaults.
 
 Override per spawn with the `Agent` tool's `model` parameter (resolution:
 `CLAUDE_CODE_SUBAGENT_MODEL` env > per-call > agent frontmatter > session model). If the
@@ -206,9 +199,11 @@ user names models at launch, use those.
 An exception-stop is a **safety halt** that hands control back to the human mid-run — distinct
 from the two gates. Stop and surface — don't grind or guess — when:
 
-- `plan-review` returns `Re-Define: yes`, or its findings are
-  still unresolved after the bounded revise-and-re-review cycles (3, same rule as `validate`),
-- a task's review still fails after the bounded fix cycles (3, per `validate`),
+- `plan-review` returns `Re-Define: yes`, or the review after the third plan revision still has
+  a blocking finding (the plan-review gate),
+- a task's review still has blocking findings after two fix passes (its findings are filed),
+- a required reviewer (plan or per-task) still could not review after one respawn, or cannot be
+  spawned (Complete output paragraph of the gate rule),
 - the implementer returns **BLOCKED**, or
 - an action hits a permission denial it can't proceed past.
 

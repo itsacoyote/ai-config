@@ -126,8 +126,8 @@ Alongside the body, each task carries **routing labels** (set with `-l` at creat
 labels registry in [`claude/references/beads.md`](../../references/beads.md)), and these plus
 skill hints feed `autorun` (the supervised-autonomous orchestrator):
 
-- **`risk:review-per-task`** (label) sets the senior-review cadence — apply it to tasks touching sensitive or high-blast-radius areas (auth, payments, migrations, public API, crypto, concurrency, or anything the spec flags). **No label means `end-of-run`** — the always-run `validate` pass covers those.
-- **`security-sensitive`** (label) is **independent of and orthogonal to risk** — apply it to tasks that touch auth, payments, crypto, input handling, or access control. It triggers the `security-scan` agent per-task **regardless of the task's risk label**. A typical auth task carries both labels — `senior-review` runs for the blast-radius concern, `security-scan` runs for the security concern; they are separate passes. Omit it for tasks with no security surface.
+- **`risk:review-per-task`** (label) is the only per-task review trigger — apply it to tasks touching sensitive or high-blast-radius areas (auth, payments, migrations, public API, crypto, concurrency, or anything the spec flags). **No label means no per-task review** — the `validate` pass at the end covers those.
+- **`security-sensitive`** (label) is independent of the risk label — apply it to tasks that touch auth, payments, crypto, input handling, or access control. It is a focus hint for `validate`'s security lens and triggers no per-task scan. Omit it for tasks with no security surface.
 - **Skill hints** (body field, not a label — nothing queries it) seed the implementer's skill selection — the craft skills it's likely to need (e.g. `frontend-ui-engineering`, `api-and-interface-design`, `security-and-hardening`). A seed, not a mandate: the implementer invokes them on demand and may pull more. The always-on core (`incremental-implementation`, `writing-tests`, `find-patterns`) is assumed and not listed.
 
 All three are still useful without autorun — they document where review attention belongs and which skills a task implies.

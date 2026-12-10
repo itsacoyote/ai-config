@@ -1,118 +1,122 @@
 ---
 name: validate
-description: Use after implementation to run a change through senior code review, a ponytail bug-and-lean review, a security scan, a conditional frontend design review, and QA review before it ships — fixing findings and re-reviewing until they pass. The Validate step of the feature workflow.
+description: Use when a change is implemented and needs the Validate gate before it ships, or when another review gate needs the gate rule.
 disable-model-invocation: true
-allowed-tools: Read Bash(*) Agent
+allowed-tools: Read Write Skill Bash(*) Agent
 ---
 
 # Validate
 
-The last gate before a change ships. Run a senior code review and a ponytail review together, a security scan, a conditional design review (only when the change touches frontend), then a QA review; fix findings between rounds and repeat until each passes. Do not soften findings, rush passes, or skip steps because the implementation looks mostly fine.
+The last gate before a change ships: one parallel review, one merged list, at most two fix passes, each followed by a re-check. The [Gate rule](#gate-rule) holds every condition; the steps say what to run or spawn, in order.
 
-Run this **from the main session** — it spawns the `senior-review`, `ponytail-review`, `security-scan`, `design-review`, and `qa-review` agents, and subagents can't spawn subagents. Spawning them in isolated contexts is the point: an independent reviewer that didn't write the code won't rubber-stamp it.
+Run this from the main session. It spawns agents, and subagents cannot spawn subagents.
 
-`autorun` runs this review pass at the end of its loop — **reading and following this skill directly** (it can't invoke a `disable-model-invocation` skill via the Skill tool), and reusing its loop shape (bounded fix iterations) for per-task reviews of risky tasks.
+`autorun` runs this at the end of its loop by reading and following this skill directly (it cannot invoke a `disable-model-invocation` skill through the Skill tool). The fix loop is steps 5 to 7. A per-task review under `autorun` runs steps 5 to 7 with no Completion; `autorun` owns the per-task dispatch.
 
 **Preflight (required).** Before doing any workflow work, verify beads is set up:
 `sh ${CLAUDE_SKILL_DIR}/../../references/beads-preflight.sh`. If it exits non-zero, **stop** — do not
 proceed without beads — and tell the user to run the `setup-beads` skill, then retry.
 
-## Pre-flight — mechanical checks first
-
-Before spawning any review agent, run [`project-checks`](../project-checks/SKILL.md) once over the change — typecheck, lint, format, spell, tests, discovered from the project. Fix (or auto-fix) anything red **before** Round 1. A failing mechanical check means a review round would be wasted on noise that the pipeline would reject anyway, so fail fast and cheap here. Only proceed to Round 1 once the tree is green.
-
 ## When NOT to use
 
-Trivial changes (typo, copy, config) don't need the full gate — a quick `senior-review` in-session is enough. Reserve `validate` for real features and risky changes.
+Trivial changes (typo, copy, config) do not need this gate. Use it for real features and risky changes.
 
-## Computing the diff scope
+## Steps
 
-Before each spawn, compute the **branch diff scope** and include the line it prints in the agent dispatch (the script is the single source of this git plumbing — see [`claude/references/diff-scope.md`](../../references/diff-scope.md)):
+1. **Mechanical checks.** Run [`project-checks`](../project-checks/SKILL.md) over the change and fix anything red. A review of a tree that fails lint or tests spends reviewer effort on noise the pipeline would reject.
 
-```bash
-sh ${CLAUDE_SKILL_DIR}/../../references/diff-scope.sh
-# prints: Diff scope: <base>..<head> — changed files: …
+2. **Input and spec files.** Pick a folder outside the repository: the session scratchpad folder, or a new one from `mktemp -d` (run it as its own command). List the child ids, then write the files, with one `--spec` for the epic and one for each child id:
+
+   ```bash
+   bd list --parent <epic-id> --all --json | jq -r '.[] | select(((.labels // []) | map(startswith("finding:")) | any) | not) | .id'
+   sh ${CLAUDE_SKILL_DIR}/../../references/review-input.sh --out <folder> --label validate --spec <epic-id> --spec <child-id> --spec <child-id>
+   ```
+
+   The epic's own text lists child tasks by title only, so the child ids carry the acceptance criteria. The filter leaves out `finding:*` children, which earlier runs filed and which are not spec. Without `--json` the list prints the epic first. The script prints `Input:`, `Head:`, and `Spec:`.
+
+   If the input file says `Uncommitted changes: yes`, follow the [uncommitted-changes rule](../../references/diff-scope.md#writing-the-review-input-file-caller-side) (`Skill(git-commit)` first). Name leftover paths in the result's `Not checked:`.
+
+   When the input file is final, run `sh ${CLAUDE_SKILL_DIR}/../../references/diff-scope.sh` for the `Diff scope:` line, so both describe the same range. Its changed-file list decides whether step 3 includes `design-review`.
+
+3. **One parallel spawn.** Send all `Agent` calls in one turn:
+   - `reviewer`, code-quality lens: lens `${CLAUDE_SKILL_DIR}/../senior-review/SKILL.md`, Scope `branch`.
+   - `reviewer`, security lens: lens `${CLAUDE_SKILL_DIR}/../security-scan/SKILL.md`, Scope `branch`, and a Focus: the ids from `bd list --parent <epic-id> -l security-sensitive --all --json | jq -r '.[].id'` with each task's owned files, the paths under `Files likely touched` in `bd show <id>`. `--all` includes closed tasks. With no such task, pass no Focus.
+   - `qa-review`.
+   - `design-review` in static mode, only when the changed-file list has a path that matches the frontend filter in [`design-review`](../design-review/SKILL.md) (`.tsx`, `.jsx`, `.vue`, `.svelte`, `.css`, `.scss`, `.less`, `.html`, `.hbs`, `.ejs`, `.astro`). Static, because `qa-review` may drive the app at the same time and only one agent can.
+
+   Each `reviewer` dispatch carries, as absolute paths: the lens, the input file (named as a review input file), its `Head:`, the spec file, the Scope, and the format file `${CLAUDE_SKILL_DIR}/../../references/review-findings-format.md`. `qa-review` and `design-review` carry the `Diff scope:` line, the format path, the spec file, and for `design-review` the mode.
+
+   When the developer asked for a runtime design review at launch, it replaces the static one under the same frontend condition and is spawned after `qa-review` returns; add its findings to the list in step 4.
+
+4. **One merged list.** Merge the outputs by the [gate rule](#gate-rule). Number the findings, tag each with its reviewer, and keep their `Evidence:` lines (each counts only as the After a fix pass paragraph says) and `qa-review`'s `Suites:` line. If no blocking finding is open, go to Completion.
+
+5. **Fix pass.** Fix each open blocking finding as its `Fix:` says, then commit (`Skill(git-commit)` first). Then run the checks in the After a fix pass paragraph of the [Gate rule](#gate-rule).
+
+6. **Re-check.** Record the `Head:` the reviewers saw as `<head-before-fix>`; `<n>` is the fix pass number.
+   - Commits made: run `sh ${CLAUDE_SKILL_DIR}/../../references/review-input.sh --out <folder> --label recheck-<n> --task <head-before-fix>`. Write the findings files with the Write tool into `<folder>`, as the [Gate rule](#gate-rule) routes them. Spawn a `reviewer` with the code-quality lens and, in an end-of-run validate, a second with the security lens (Commits paragraph of the [Gate rule](#gate-rule)). Each dispatch carries, as absolute paths: its lens, the new input file (named as a review input file) and its `Head:`, the spec file the first review used, the format file, Scope `re-check`, and its findings file.
+   - Findings with `Evidence: driven — …`: spawn `qa-review` first, with only its findings. After it returns, spawn `design-review` in runtime mode, with only its findings. Only one agent can drive the app.
+   - No commits: spawn no `reviewer`.
+
+   Apply [Fixed means confirmed](#gate-rule) to every answer. If nothing blocking is open, go to Completion (a per-task review returns to `autorun` instead). New blocking findings from any re-check agent count as open. Otherwise, with fewer than two fix passes used, go to step 5; with two used, go to step 7.
+
+7. **Stop at two.** At most two fix passes run, each followed by step 5's checks and step 6. When step 6 or the Overrule paragraph of the [Gate rule](#gate-rule) sends you here, file each open blocking finding. Write the finding as printed, and what was tried, to `<folder>/finding-<k>.md` with the Write tool, where `<k>` is the finding's number in the merged list. Write each file directly before its `bd create`, which is `bd create "<title>" -t task -l <label> --parent <epic-id> --body-file <folder>/finding-<k>.md --silent`, where `<label>` is the one the Filing paragraph of the Gate rule gives and `<title>` is plain words with no backtick, `$`, or `"`. Then stop, and report what remains, what was tried, and your assessment of the root cause. Two passes that did not converge point to a design problem a third patch will not fix.
+
+## Gate rule
+
+This section is the single home of every condition. `autorun`, `pr-review`, and `incremental-implementation` link here and do not restate it. Only the orchestrator writes a result; no review agent prints one.
+
+**Severity.** CRITICAL, HIGH, and MEDIUM block. LOW does not; it goes in the summary. A finding with a missing or unknown severity word counts as MEDIUM, so a malformed finding cannot pass by accident.
+
+**Complete output.** Reviewer output that ends with neither a `Not checked:` line nor a single `Could not review:` line counts as could not review. A reviewer that could not review is respawned once, with what was missing. If it still could not review, stop with `Result: ⛔ Could not review (<reason>)`. A required reviewer that cannot be spawned (for example its agent is not installed in `~/.claude/agents/`) stops the run with a setup defect. Review is never done inline: the context that wrote the code does not review it independently.
+
+**Plan gate.** For `autorun`'s plan gate only: it reads `plan-review` the same way. A `Re-Define: yes` line stops the run, whatever the severities say. A `plan-review` output with a `Not checked:` line and no `Re-Define:` line counts as could not review.
+
+**Merge.** Two findings join only when they describe the same problem at overlapping lines. Keep the higher severity and a fix that resolves both. Different problems on the same lines stay separate. Match findings across passes by identity (location plus the first sentence of `What`), not by number, because numbers restart in each output.
+
+**Overrule.** A finding is set aside only when it contradicts the spec. Name the spec item as the reason. A reviewer's preference, a lean or cleanup argument, or the cost of the fix is not a reason. Each one goes on `Overruled:`. An overruled finding gets no fix and is not open: it stays out of the findings files, the fix passes, and Filing.
+
+A finding the orchestrator believes is factually wrong (the reviewer misread the code) is disputed. It is neither fixed nor overruled: make no change for it, and keep it in the findings file as the reviewer printed it, with no note. A fresh reviewer answers it only when the re-check runs the reviewer of its lens. When a fix pass makes no commit and only disputed findings are open, go to step 7 at once. If it is still open at step 7, file it with the code that disproves it, for the developer to decide. While it is open it is listed on `Unconfirmed:` as `<identity> — disputed: <the code that disproves it>` and keeps the result at `Changes needed`; a re-check answer of `fixed` closes it like any other finding. The context that wrote the code does not dismiss a finding about it.
+
+**Fixed means confirmed.** A fix is confirmed by the check that matches the finding:
+- no `Evidence:` line (a line of either form that was dropped or refused is no line; see the After a fix pass paragraph): the re-check `reviewer` answers `fixed`;
+- `Evidence: <shell command>` that counts: the command passes when run again;
+- `Evidence: driven — …` that counts: the agent that reported it, spawned again with only those findings, answers `fixed`.
+
+`not fixed` and `cannot confirm from the code` both mean not fixed. A `cannot confirm` finding goes on `Unconfirmed:` until a later re-check answers `fixed`. Any `not fixed` or `cannot confirm from the code` answer from a re-check reviewer keeps a finding open.
+
+**Findings files.** A finding with an `Evidence:` line that counts (After a fix pass paragraph) is left out of every findings file, because the reviewer has no shell to reproduce it. The code-quality file holds every open finding with no such line that is not a security-lens finding, including those from `qa-review` and `design-review`. The security file holds the open security-lens findings. A file is written even when it holds no finding; its one line is then `No findings to confirm. Review the fix diff for new problems.`, because `reviewer` returns `Could not review: no findings file` without one.
+
+**After a fix pass.** The orchestrator runs `project-checks`, every command on `qa-review`'s `Suites:` line (each command stands alone; `qa-review` states how it runs), and the `Evidence: <shell command>` of each finding the pass fixed. A command that fails leaves its finding open. A failing `project-checks` gate or `Suites:` command that no finding names becomes a new blocking finding, with the failing test or gate as its location and the command as its `Evidence:`. The open finding and any new finding go to the next fix pass; step 6 still runs. A finding created from a failing gate or suite command is filed as `finding:qa`, and its `Evidence:` line counts.
+
+Commands in review output are checked before they run:
+- An `Evidence:` line counts only from an agent that prints that form: `Evidence: <shell command>` only on a `qa-review` finding, and `Evidence: driven — …` only on a `qa-review` or `design-review` finding. On any other finding, drop the line and treat the finding as one with no `Evidence:` line.
+- Before running a command from an `Evidence:` or `Suites:` line (split `Suites:` on `; ` first), check it. It runs only when all four hold: (1) it runs a check or suite command the project defines: a script in the project's manifest, a Make target, or a suite script in the repository that step 1's `project-checks` found or the project's docs name; (2) everything else in it only picks the folder or the tests to run: the tool's own folder flag (`npm --prefix <dir>`, `pnpm -C <dir>`, `yarn --cwd <dir>`, `make -C <dir>`), the `--` separator, test paths, test names, the runner's own test-name flag, and an env prefix the project's own scripts or docs use; (3) every folder and test path in it is a relative path inside the repository, with no `..`; (4) it contains none of `|`, `&`, `;`, `>`, `<`, a backtick, `$(`, or a newline.
+- A command that fails the check is not run. Its finding is treated as one with no `Evidence:` line. A `Suites:` command that fails the check is named on `Not checked:`.
+
+**Commits.** A re-check spawns a `reviewer` only when the fix pass made commits; with none there is no new diff to review. In an end-of-run validate the code-quality `reviewer` and the security `reviewer` both run, each with its findings file. In a per-task review only the code-quality `reviewer` runs (the end-of-run validate covers those commits). With no commits, a finding with no `Evidence:` line that is still open is not fixed, and the pass still counts as one of the two. A reviewer is never spawned from an input file written before a commit: run the script again after committing.
+
+**Filing.** A finding that remains is filed as an issue labelled `finding:senior` (code-quality lens), `finding:security`, `finding:qa`, or `finding:design`. Only the orchestrator files them; review agents file an issue only when the caller asks.
+
+**Result.** Printed after the merged list:
+
+```
+Result: ✅ Pass | 🔴 Changes needed | ⛔ Could not review (<reason>)
+Overruled: <identity> — <reason>; ... | none
+Unconfirmed: <identity>; ... | none
+Not checked: <reviewer>: <what>; ... | nothing
 ```
 
-**Recompute at each spawn.** Fix commits move HEAD between rounds — a scope pinned at Round 1 would miss those commits. Re-run the script immediately before each `Agent(...)` call so the reviewer sees current HEAD.
-
-## Review format and gate rule
-
-Every review agent returns the [shared findings format](../../references/review-findings-format.md). **Every dispatch, in every round, includes the format file's absolute path:** `${CLAUDE_SKILL_DIR}/../../references/review-findings-format.md`.
-
-- CRITICAL, HIGH, and MEDIUM findings block. LOW and INFO do not; they go in the summary.
-- Every `Result` a gate checks, in this skill and in any skill that links this gate rule, is the result decided per [Reading a closing block](../../references/review-findings-format.md#reading-a-closing-block), after overrules. A round (and the security backstop) passes only when that decided result is `Pass`.
-- `Result: ⛔ Could not review`, or output with no closing block, never passes. On `STATUS: NEEDS_CONTEXT` or a missing closing block, supply what is missing and re-spawn the agent once; if it happens again, stop and report. On `STATUS: BLOCKED`, stop and report at once.
-- On `STATUS: DONE_WITH_CONCERNS`, read the concern in `Not checked`. If it is correctness-related, address it before the round passes.
-
-## Round 1 — Senior code review and ponytail review
-
-`senior-review` checks the change against the spec (completeness, correctness, coherence, YAGNI); `ponytail-review` checks bugs, risk, load, missing tests, speed, and code to cut, reading callers beyond the diff. They share one fix loop.
-
-1. Compute the diff scope (above), then spawn the **`senior-review`** and **`ponytail-review`** agents in **one turn** (parallel Agent calls). Pass the spec and plan if they exist, the computed diff scope, and the format path. Tell `ponytail-review` to skip security — Round 2 owns it. If either agent can't be dispatched — e.g. it isn't installed in `~/.claude/agents/` — **stop and report a setup defect**; do **not** review inline, for the same reason as Round 2.
-2. Merge the findings into one list. Merge two findings only when they describe the same problem at overlapping lines; keep the higher severity and a fix that resolves both. Different problems on the same lines stay separate. A ponytail finding tagged `(lean: delete|reuse|yagni|merge|split|stdlib)` is a lean finding. When a lean finding conflicts with the spec or a correctness finding, the spec and correctness win: keep the code, and record the lean finding as **overruled**, with the spec item or finding that overrules it. Name each overruled finding by its identity (location plus the first sentence of `What`), not its number.
-3. If a blocking finding is not overruled: fix each exactly as specified, run the test suite to confirm nothing broke, commit the fixes (`Skill(git-commit)` first), recompute the diff scope, and re-spawn **both** agents in one turn. Pass `ponytail-review` the overruled list and tell it not to raise those again.
-4. The round passes when the decided result over both agents' latest outputs is `Pass` (gate rule above). Repeat until it does — **max 3 fix iterations**, shared by both reviewers. If blocking findings persist after 3, file each remaining one as a beads issue labelled `finding:senior` or `finding:ponytail` by the reviewer that raised it, then stop and report which remain, which reviewer raised each, what was tried, and your assessment of the root cause. Do not attempt a 4th.
-
-LOW and INFO findings never block; they go in the summary with the overruled list.
-
-Do not advance to the security review until step 4's pass condition holds.
-
-## Round 2 — Security review
-
-1. Recompute the diff scope, then spawn the **`security-scan` agent** (Agent tool). Pass the diff scope and the format path (spec and plan if present). **This round is non-optional and must run as an independent agent.** If the `security-scan` agent can't be dispatched — e.g. it isn't installed in `~/.claude/agents/` — **stop and report a setup defect**; do **not** fall back to reviewing security inline. An in-context security pass defeats the fresh-context independence the round exists for (it's the same context that may have written the code), and a missing agent is fixed by installing it, not worked around.
-2. If it returns `Result: 🔴 Changes needed`: fix each blocking finding (CRITICAL, HIGH, or MEDIUM) exactly as specified, run the test suite to confirm nothing broke, commit the fixes (`Skill(git-commit)` first), and re-spawn the agent.
-3. Repeat until it returns `Result: ✅ Pass` — **max 3 fix iterations**. If blocking findings persist after 3, stop and report which remain, what was tried, and your assessment of the root cause. Do not attempt a 4th. LOW and INFO findings are surfaced in the summary only.
-
-Do not advance to the design review until the security review returns `Result: ✅ Pass`.
-
-## Round 3 — Design review (conditional)
-
-Runs **only when the change touches frontend** — component, markup, or style files (`.tsx/.jsx/.vue/.svelte`, CSS/SCSS/Tailwind, HTML/templates). On a non-frontend change, the agent returns `Result: ✅ Pass` with the reason in `Not checked`; this round never blocks a backend-only or docs-only change.
-
-1. Recompute the diff scope, then spawn the **`design-review` agent** (Agent tool) in **runtime mode** — validate reviews your own pre-ship code, so running the app via a browser MCP (the Chrome DevTools MCP, or Playwright as a fallback) is fine. (The agent falls back to static review gracefully when the app can't run or no browser MCP is configured.) Pass the spec and plan if they exist, the computed diff scope, and the format path.
-2. If it returns `Result: 🔴 Changes needed`: fix each blocking finding exactly as specified, re-run [`project-checks`](../project-checks/SKILL.md) to confirm nothing broke, commit the fixes (`Skill(git-commit)` first), and re-spawn the agent.
-3. Repeat until its Result is `✅ Pass` — **max 3 fix iterations**, same stop rule as Round 1: if the same issues persist after 3, stop and report which remain, what was tried, and your assessment of the root cause. Do not attempt a 4th.
-
-Do not advance to QA until the design review's Result is `✅ Pass` (a non-frontend change returns Pass).
-
-## Round 4 — QA review
-
-1. Recompute the diff scope, then spawn the **`qa-review` agent**. Pass the diff scope and the format path. It runs the e2e suite first (graceful when none exists), then audits coverage and test quality. It reports the e2e state on its `E2E:` line.
-2. If it returns `Result: 🔴 Changes needed`: fix each blocking finding, run the suite, verify coverage holds, commit, and re-spawn — **max 3 iterations**, same stop rule as Round 1.
-3. If it returns `Result: ⛔ Could not review` (e2e could not reach green in 3 attempts, or a required runtime is missing): follow the gate rule (a red e2e is `STATUS: BLOCKED`, so stop at once); don't force a pass.
-4. If it returns `Result: ✅ Pass` (including "no behavior to test"), the round is done, subject to the gate below.
-5. **Green-suite gate:** a QA Pass is a defect if its `E2E:` line is `red after N attempts` or `not run (...)` (validate has no CI to run the suites). `green`, `absent (noted)`, or no `E2E:` line (no behavior to test) are fine; see [qa-review's result section](../qa-review/SKILL.md#result). On a defect, re-spawn with the gap called out (counts against the Round 4 cap).
-
-## Security backstop — a `security-sensitive` task must not ship unscanned
-
-Round 2 runs unconditionally, so a normal branch diff is already covered. This backstop catches the failure mode where the security round was **skipped or silently inlined** — a missing agent, an interrupted run — while the work included tasks the planner flagged for security. That is exactly how a scan gets lost without anyone noticing.
-
-Before producing the summary, query beads for epic children carrying the `security-sensitive` label the planning step sets (see the labels registry in [`claude/references/beads.md`](../../references/beads.md)):
-
-```bash
-bd list --parent <epic-id> -l security-sensitive --json | jq -r '.[].id'
-# Legacy: on an epic that predates the label taxonomy, this may come back empty while a task
-# still carries the body marker `Security-sensitive: yes` — match that line in issue bodies
-# only in that case.
-```
-
-If that returns nothing, there is nothing extra to assert — proceed. If it returns any task, **completion is blocked until** the validation summary records that Round 2's independent `security-scan` agent actually ran to `Result: ✅ Pass` over a diff scope that includes those tasks' files, and that its `Not checked` does not say the security review was skipped. If Round 2 didn't run, was inlined, or its scope didn't cover them, go back and run it now — do **not** push or hand off to `document`. A `security-sensitive` task shipping without an independent scan is a gate failure, not a warning.
+- `Result:` is `Changes needed` when a blocking finding is neither fixed-and-confirmed nor overruled; otherwise `Pass`. `⛔ Could not review` wins over `Changes needed`.
+- `Overruled:` lists each set-aside finding with the spec item behind it.
+- `Unconfirmed:` lists findings a re-check answered `cannot confirm from the code`, and disputed findings.
+- `Not checked:` collects each reviewer's `Not checked:` line, plus leftover uncommitted paths from step 2.
 
 ## Completion
 
-Produce a validation summary in the [shared findings format](../../references/review-findings-format.md):
+Print the merged list in its final state. Mark each finding `fixed`, `not fixed`, or `overruled`, and say what resolved each one that was fixed. Then print the result block, the number of fix passes used, and the e2e state from `qa-review`'s `E2E:` line.
 
-- One merged findings list across all rounds, renumbered, each header ending with `· <reviewer>`.
-- One combined closing block, built by the [combining rules](../../references/review-findings-format.md#combining-results). It shows the final state of each round, with fixed and overruled findings marked per the [final-state rule](../../references/review-findings-format.md#combining-results).
-- Fix-iteration counts per round (Round 1 is shared by both reviewers).
-- The `Overruled:` list, each entry with what overruled it.
-- If the backstop found any `security-sensitive` task, explicit confirmation the independent scan covered it.
-- The e2e result from QA's `E2E:` line, and any evidence captured.
-- For each finding that required a fix, what resolved it.
+Record the summary on the feature epic: write it to `<folder>/summary.md` with the Write tool, then run `bd comment <epic-id> --file <folder>/summary.md` (beads is the system of record; see [`claude/references/beads.md`](../../references/beads.md)). Close a `finding:*` issue from an earlier run when this run confirmed its finding fixed (`bd close <id>`).
 
-Record the validation summary on the feature epic and close out resolved finding issues — beads is the system of record. See [`claude/references/beads.md`](../../references/beads.md) for the full model.
+Then push the branch (`git push`) to flush any fix commits made during the pass.
 
-Then push the branch (`git push`) to flush any fix commits made during the rounds.
-
-Present the validation summary, then **recommend the next move and wait for an explicit go** (the step-handoff contract in `feature-workflow`): the `document` skill — the final documentation pass and PR. If unresolved findings were filed (`finding:*` issues), say so and recommend fixing or consciously deferring them first. Do not start Document until the user says go. (Under `autorun`, proceed directly — Define and the PR are the only human gates there.)
+Present the summary, then recommend the next move and wait for an explicit go (the step-handoff contract in `feature-workflow`): the `document` skill, the final documentation pass and PR. If `finding:*` issues were filed, say so and recommend fixing or consciously deferring them first. Under `autorun`, proceed directly; Define and the PR are the only human gates there.

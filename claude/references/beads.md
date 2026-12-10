@@ -1,8 +1,8 @@
 # Beads Integration Reference
 
 Single source of truth for how the workflow skills (`define`, `research`,
-`planning-and-task-breakdown`, `plan-review`, `incremental-implementation`, `efficiency-review`,
-`ponytail-review`, `senior-review`, `security-scan`, `design-review`, `qa-review`, `validate`,
+`planning-and-task-breakdown`, `plan-review`, `incremental-implementation`,
+`senior-review`, `security-scan`, `design-review`, `qa-review`, `validate`,
 `document`, `standup`, `coordinator`)
 use **beads** as the project's task tracker and system of record. Beads is a **hard requirement**
 for the workflow — skills point here instead of restating the model, and when the beads model
@@ -100,18 +100,14 @@ labels ad hoc:
 
 | Label | Goes on | Set by | Queried by |
 |---|---|---|---|
-| `security-sensitive` | a plan task touching auth, payments, crypto, input handling, or access control | **Plan** | `validate`'s security backstop; `autorun`'s per-task `security-scan` trigger |
-| `risk:review-per-task` | a plan task needing per-task senior review (high blast radius) | **Plan** | `autorun`'s review cadence — **absence means `end-of-run`** (no `risk:end-of-run` label is written) |
-| `finding:<lens>` — `senior`, `ponytail`, `security`, `qa`, `design`, `efficiency`, `plan` | an unresolved review-finding issue | the review skills / their spawner at **Validate** and the plan gate | `validate` close-out, `standup`, humans sweeping open findings (`--label-pattern 'finding:*'`) |
+| `security-sensitive` | a plan task touching auth, payments, crypto, input handling, or access control | **Plan** | a focus hint for `validate`'s security lens; it triggers no per-task scan |
+| `risk:review-per-task` | a plan task needing its own review (high blast radius) | **Plan** | `autorun`'s per-task review, the only per-task review trigger — **absence means no per-task review** (`validate` covers the task at the end) |
+| `finding:<lens>` — `senior`, `security`, `qa`, `design`, `plan` | an unresolved review-finding issue | the review skills / their spawner at **Validate** and the plan gate | `validate` close-out, `standup`, humans sweeping open findings (`--label-pattern 'finding:*'`) |
 | `gap` | an actionable reuse-gap child issue | **Research** | **Plan**, when turning gaps into tasks |
 | `wayfinder:map` / `wayfinder:<type>` | a wayfinder map epic / its tickets | `wayfinder` | `wayfinder` (map discovery, ticket typing) |
 
 **Not labels** (body content — nothing filters on them): skill hints, the file-map slice,
 named tests, estimated scope, acceptance criteria.
-
-**Legacy fallback:** issues created before this taxonomy may carry body markers instead
-(`Security-sensitive: yes`, `Risk: review-per-task`). The label is canonical; check the body
-marker only when a label query on an older epic comes back empty.
 
 ## Command cheat sheet
 
@@ -186,10 +182,12 @@ Hard-won details when an agent (not a human) runs `bd`:
   the tasks / file map and re-reviews); a fundamentally wrong approach sends the work back to
   Define.
 - **Implement** → `bd ready` to find the next task, `bd update <id> --claim` before
-  starting it, `bd close <id>` once its commit lands. `ponytail-review` findings during
-  implementation are addressed in-flight; no separate beads issues are created for them.
+  starting it, `bd close <id>` once its commit lands. A `risk:review-per-task` task is closed only after
+  its review has nothing blocking open. Findings from a per-task review are fixed in its fix
+  passes; findings still open after two passes are filed as `finding:<lens>` issues (`validate`
+  step 7).
 - **Validate** → file an issue per unresolved finding from the reviewers
-  (`senior-review`, `ponytail-review`, `security-scan`, `design-review` on frontend changes, `qa-review`),
+  (`reviewer` with the code-quality and security lenses, `design-review` on frontend changes, `qa-review`),
   labelled `finding:<lens>` per the [labels registry](#labels-the-workflow-taxonomy);
   close them as fixes land. The validation summary goes on the epic.
 - **Document** → file issues for any documentation deliberately deferred; otherwise

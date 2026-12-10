@@ -41,7 +41,7 @@ For each slice:
 4. **Commit** -- save your progress with a descriptive message (see `git-workflow-and-versioning` for atomic commit guidance)
 5. **Move to the next slice** — carry forward, don't restart
 
-The loop is **red → green**: a failing test (or a missing capability), then the minimal code that satisfies it. Refactoring is not a stage of the loop — simplification and cleanup belong to review (`ponytail-review` per task, Validate for the branch), not to the implement-test cycle. Don't fold "while I'm here" restructuring into a slice.
+The loop is **red → green**: a failing test (or a missing capability), then the minimal code that satisfies it. Refactoring is not a stage of the loop — simplification and cleanup belong to review (a risk-labelled task's per-task review, Validate for the branch), not to the implement-test cycle. Don't fold "while I'm here" restructuring into a slice.
 
 ## Working from a plan
 
@@ -49,28 +49,22 @@ The loop is **red → green**: a failing test (or a missing capability), then th
 `sh ${CLAUDE_SKILL_DIR}/../../references/beads-preflight.sh`. If it exits non-zero, **stop** — do not
 proceed without beads — and tell the user to run the `setup-beads` skill, then retry.
 
-When a plan exists (from `planning-and-task-breakdown`), implement its tasks in dependency order, one task per increment. Pull the next task with `bd ready`, `bd update <id> --claim` before starting it, and `bd close <id>` once its commit lands — beads is the system of record. See [`claude/references/beads.md`](../../references/beads.md) for the full model. Maintain test coverage as you go — don't defer tests to the end (see `writing-tests`).
+When a plan exists (from `planning-and-task-breakdown`), implement its tasks in dependency order, one task per increment. Pull the next task with `bd ready`, `bd update <id> --claim` before starting it, and `bd close <id>` once its commit lands (a `risk:review-per-task` task: once its review has nothing blocking open, see the review checkpoint) — beads is the system of record. See [`claude/references/beads.md`](../../references/beads.md) for the full model. Maintain test coverage as you go — don't defer tests to the end (see `writing-tests`).
 
-### Review checkpoints (optional)
+### Review checkpoint (risk-labelled tasks only)
 
-For any non-trivial task, spawn the `ponytail-review` agent on the task's commit range (per
-[`claude/references/diff-scope.md`](../../references/diff-scope.md)) — it catches bugs, risk,
-missing tests, and code to cut early. If you are the `implementer` subagent, do not run this
-check; the orchestrator spawns `ponytail-review` after you return DONE. For risky
-work (the task carries the `risk:review-per-task` label), also invoke [`senior-review`](../senior-review/SKILL.md) at
-natural checkpoints for engineering quality. For security-sensitive code (auth, payments, input
-handling, crypto, queries), invoke [`security-scan`](../security-scan/SKILL.md) before
-committing that chunk. Fix what they surface, then continue. For small, low-risk changes with
-no security surface, defer all review to the Validate step. This is judgment, not a mandate —
-match it to blast radius.
+Review a task on its own only when it carries the `risk:review-per-task` label (`bd show <id>`).
+A task without the label waits for the [`validate`](../validate/SKILL.md) pass at the end.
 
-Checkpoint results use the [review findings format](../../references/review-findings-format.md);
-include its path `${CLAUDE_SKILL_DIR}/../../references/review-findings-format.md` in each agent dispatch. In-session skills follow it by link. When more than one reviewer runs,
-show one merged list and one combined closing block per
-[Combining results](../../references/review-findings-format.md#combining-results).
-
-`senior-review` and `security-scan` are skills you invoke in-session; `ponytail-review` is an
-agent. Under `autorun`, all three are spawned for you per the cadence.
+For a labelled task, run `git rev-parse HEAD` at claim and record it with `bd comment <id> "review-base: <sha>"`; read it back from `bd comments <id>` (see [`autorun`](../autorun/SKILL.md#the-implement-loop)). After its
+commits land (DONE or DONE_WITH_CONCERNS under `autorun`), spawn `reviewer` from the main session with the code-quality lens
+([`senior-review`](../senior-review/SKILL.md)), Scope `task`, and a review input file written
+for the range from that base. [`Per-task review` in `autorun`](../autorun/SKILL.md#per-task-review)
+holds the dispatch, and [`diff-scope.md`](../../references/diff-scope.md#writing-the-review-input-file-caller-side)
+holds the `review-input.sh` call. Decide per the [gate rule](../validate/SKILL.md#gate-rule)
+and fix with [validate steps 5 to 7](../validate/SKILL.md#steps), at most two fix passes. Run
+`bd close <id>` only when nothing blocking is open. If you are the `implementer` subagent, do not run
+this check; the orchestrator spawns the reviewer after you return DONE or DONE_WITH_CONCERNS.
 
 When the change is complete, hand off to the `validate` skill for the full review gate (see `feature-workflow` for the sequence).
 
