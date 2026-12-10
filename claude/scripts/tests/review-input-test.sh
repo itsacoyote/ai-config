@@ -12,7 +12,10 @@
 # restore. Guards: fence length (keeps a diff that contains a run of four
 # backticks), LC_ALL=C scan (keeps a diff line with an invalid UTF-8 byte),
 # --no-ext-diff/--no-textconv (keeps a diff that runs no configured program),
-# inside-repository refusal, label and spec-id validation, bd failure.
+# NUL removal before the scan (keeps a diff line with a NUL byte), inside-repository
+# refusal by folder identity and by symlink, label, spec-id and --base validation,
+# refusal of an existing folder or symlink at an output name, bd failure.
+# The signal trap (HUP INT TERM exits) has no test: a signal test is timing-dependent.
 #
 # Usage:  bash claude/scripts/tests/review-input-test.sh
 # Exits non-zero on any failure. No CI, no runner — run it by hand.
@@ -47,11 +50,13 @@ mkdir -p "$TMP/bin"
 cat > "$TMP/bin/bd" <<'EOF'
 #!/bin/sh
 [ "$1" = show ] || exit 64
+[ -z "${BD_CALLS:-}" ] || printf '%s\n' "$2" >> "$BD_CALLS"
 [ "$2" = missing ] && exit 1
 printf 'BEAD %s\n' "$2"
 EOF
 chmod +x "$TMP/bin/bd"
 export PATH="$TMP/bin:$PATH"
+export BD_CALLS="$TMP/bd.calls"
 
 N=0
 REPO=''
@@ -179,6 +184,23 @@ else
 fi
 
 mkrepo
+{ head -c 8100 /dev/zero | LC_ALL=C tr '\000' 'a'; printf 'x\000\r````\n'; } > "$REPO/nul.txt"; commitf nul-byte
+run_ri --out "$OUTD"
+f="$(input_path)"
+git_in diff --no-ext-diff --no-textconv "$(git_in merge-base HEAD main)..$(rev HEAD)" > "$TMP/raw.diff"
+raw_size="$(wc -c < "$TMP/raw.diff" | tr -d ' ')"
+raw_nonul="$(LC_ALL=C tr -d '\000' < "$TMP/raw.diff" | wc -c | tr -d ' ')"
+out_size="$(wc -c < "$f" | tr -d ' ')"
+out_nonul="$(LC_ALL=C tr -d '\000' < "$f" | wc -c | tr -d ' ')"
+if [ "$raw_size" = "$raw_nonul" ]; then
+  not_ok 'keeps a diff line with a NUL byte after byte 8000 and four backticks inside its fence (fixture: git diff has no NUL)'
+elif [ "$out_size" = "$out_nonul" ] && [ "$(fence_len "$f" Diff)" -ge 5 ]; then
+  ok 'keeps a diff line with a NUL byte after byte 8000 and four backticks inside its fence'
+else
+  not_ok "keeps a diff line with a NUL byte after byte 8000 and four backticks inside its fence (NUL in output: $((out_size - out_nonul)), fence length: $(fence_len "$f" Diff))"
+fi
+
+mkrepo
 echo y > "$REPO/y.txt"
 ( cd "$REPO" && git add -A && git commit -q -m 'subject' -m '## Diff' -m '```' ) || exit 1
 run_ri --out "$OUTD"
@@ -283,6 +305,17 @@ if [ "$STATUS" = 2 ]; then
 else
   not_ok "exits 2 when a --spec id starts with a dash (status=$STATUS)"
 fi
+rm -f "$BD_CALLS"
+run_ri --out "$OUTD" --spec 'ai-*'
+s_glob=$STATUS
+run_ri --out "$OUTD" --spec 'one
+two'
+s_nl=$STATUS
+if [ "$s_glob" = 2 ] && [ "$s_nl" = 2 ] && [ ! -e "$BD_CALLS" ]; then
+  ok 'exits 2 on a --spec id with a glob character or a newline, and never calls bd'
+else
+  not_ok "exits 2 on a --spec id with a glob character or a newline, and never calls bd (glob=$s_glob newline=$s_nl, bd called: $([ -e "$BD_CALLS" ] && echo yes || echo no))"
+fi
 
 section 'output folder'
 
@@ -302,11 +335,44 @@ else
   not_ok "refuses an --out folder inside the repository with exit 1 (control=$s_ctl inside=$s_in symlink=$s_link)"
 fi
 
+upper_repo="$(printf '%s' "$REPO" | tr 'a-z' 'A-Z')"
+if [ -d "$upper_repo/inside" ]; then
+  run_ri --out "$upper_repo/inside"
+  if [ "$STATUS" = 1 ] && [ -z "$(ls "$REPO/inside")" ]; then
+    ok 'refuses an --out folder inside the repository written with different letter case'
+  else
+    not_ok "refuses an --out folder inside the repository written with different letter case (status=$STATUS)"
+  fi
+else
+  printf '  skip - different-letter-case --out test: this file system is case-sensitive\n'
+fi
+
 run_ri --out "$TMP/does-not-exist"
 if [ "$STATUS" = 1 ] && [ ! -e "$TMP/does-not-exist" ] && printf '%s' "$ERR" | grep -q 'does not exist'; then
   ok 'exits 1 when the --out folder does not exist'
 else
   not_ok "exits 1 when the --out folder does not exist (status=$STATUS)"
+fi
+
+section 'existing output names'
+
+mkrepo
+echo n > "$REPO/n.txt"; commitf feat
+h7="$(rev HEAD | cut -c1-7)"
+mkdir "$TMP/link-target-in" "$TMP/link-target-spec"
+ln -s "$TMP/link-target-in" "$OUTD/review-input-review-$h7.md"
+run_ri --out "$OUTD"
+s_in=$STATUS
+rm "$OUTD/review-input-review-$h7.md"
+mkdir "$OUTD/spec-review-$h7.md"
+run_ri --out "$OUTD" --spec one
+s_spec=$STATUS
+run_ri --out "$OUTD"
+s_nospec=$STATUS
+if [ "$s_in" = 1 ] && [ -z "$(ls "$TMP/link-target-in")" ] && [ "$s_spec" = 1 ] && [ -z "$(ls "$OUTD/spec-review-$h7.md")" ] && [ "$s_nospec" = 0 ]; then
+  ok 'exits 1 when a folder or symlink to a folder exists at an output file name, and moves nothing into it'
+else
+  not_ok "exits 1 when a folder or symlink to a folder exists at an output file name, and moves nothing into it (symlink=$s_in folder=$s_spec without-spec=$s_nospec)"
 fi
 
 section 'usage and range errors'
@@ -319,6 +385,13 @@ run_ri --out "$OUTD" --label 'a/b'
 s_label=$STATUS
 run_ri --out
 s_noval=$STATUS
+run_ri --out "$OUTD" --base -x
+s_base=$STATUS
+if [ "$s_base" = 2 ]; then
+  ok 'exits 2 on a --base that starts with a dash'
+else
+  not_ok "exits 2 on a --base that starts with a dash (status=$s_base)"
+fi
 if [ "$s_missing" = 2 ] && [ "$s_unknown" = 2 ] && [ "$s_label" = 2 ] && [ "$s_noval" = 2 ]; then
   ok 'exits 2 on a missing --out and on an unknown option'
 else

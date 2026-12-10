@@ -29,7 +29,9 @@ while [ $# -gt 0 ]; do
     --label) [ $# -ge 2 ] || usage "--label needs a name"; label="$2"; shift 2 ;;
     --base)  [ $# -ge 2 ] || usage "--base needs a branch"; base_override="$2"; shift 2 ;;
     --spec)  [ $# -ge 2 ] || usage "--spec needs a bead id"
-             case "$2" in -*) usage "--spec id must not start with a dash" ;; esac
+             case "$2" in
+               '' | -* | *[!A-Za-z0-9._-]*) usage "--spec id may use only letters, digits, dot, underscore and dash, and must not start with a dash" ;;
+             esac
              specs="$specs
 $2"
              shift 2 ;;
@@ -52,10 +54,15 @@ top="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "error: not a git r
 top="$(cd "$top" && pwd -P)" || exit 1
 outdir="$(cd "$out" 2>/dev/null && pwd -P)" || { echo "error: --out folder does not exist: $out" >&2; exit 1; }
 
-# Physical paths on both sides, so a symlink into the repository is caught.
-case "$outdir/" in
-  "$top"/*) echo "error: --out folder is inside the repository: $outdir" >&2; exit 1 ;;
-esac
+# Compares folder identity, not path text: on a case-insensitive file system the
+# same folder can be spelled with different letter case.
+d="$outdir"
+while :; do
+  [ ! "$d" -ef "$top" ] || { echo "error: --out folder is inside the repository: $outdir" >&2; exit 1; }
+  parent="$(dirname "$d")"
+  [ "$parent" != "$d" ] || break
+  d="$parent"
+done
 
 if [ "$mode" = task ]; then
   if [ -n "$task_base" ]; then set -- --task "$task_base"; else set -- --task; fi
@@ -68,8 +75,20 @@ range="$(sh "$here/diff-scope.sh" "$@" --range)" || exit 1
 head="${range#*..}"
 h7="$(printf '%s' "$head" | cut -c1-7)"
 
+input_file="$outdir/review-input-$label-$h7.md"
+spec_file=""
+[ -z "$specs" ] || spec_file="$outdir/spec-$label-$h7.md"
+# BSD mv moves a file into a folder that already has the target name; -d also
+# follows a symlink to a folder.
+refuse_folder_at() {
+  [ ! -d "$1" ] || { echo "error: a folder exists at $1" >&2; exit 1; }
+}
+refuse_folder_at "$input_file"
+[ -z "$spec_file" ] || refuse_folder_at "$spec_file"
+
 work="$(mktemp -d "$outdir/.review-input.XXXXXX")" || { echo "error: cannot write to $outdir" >&2; exit 1; }
-trap 'rm -rf "$work"' EXIT HUP INT TERM
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' HUP INT TERM
 
 git -c core.quotePath=false diff --name-status "$range" > "$work/files" || exit 1
 git log --format='commit %H%n%B' "$range" > "$work/log" || exit 1
@@ -94,8 +113,11 @@ fence_for() {
 }
 
 # Appends heading, fence, content ("(none)" when empty), fence to the input file.
+# NUL bytes become "?" first: awk stops each line at a NUL, so a backtick run
+# after one would not be counted and the content could close its own fence.
 emit_section() {
   [ -s "$1" ] || printf '(none)\n' > "$1"
+  LC_ALL=C tr '\000' '?' < "$1" > "$1.clean" && mv "$1.clean" "$1" || { echo "error: cannot clean $2" >&2; exit 1; }
   fence="$(fence_for "$1")" || { echo "error: cannot size the fence for $2" >&2; exit 1; }
   {
     printf '\n## %s\n%s\n' "$2" "$fence"
@@ -110,7 +132,6 @@ emit_section "$work/files" "Changed files"
 emit_section "$work/log" "Commit messages"
 emit_section "$work/diff" "Diff"
 
-spec_file=""
 if [ -n "$specs" ]; then
   : > "$work/spec"
   old_ifs="$IFS"
@@ -122,10 +143,8 @@ if [ -n "$specs" ]; then
     printf '\n' >> "$work/spec"
   done
   IFS="$old_ifs"
-  spec_file="$outdir/spec-$label-$h7.md"
 fi
 
-input_file="$outdir/review-input-$label-$h7.md"
 mv "$work/input" "$input_file" || { echo "error: cannot write $input_file" >&2; exit 1; }
 
 [ -z "$spec_file" ] || mv "$work/spec" "$spec_file" || { echo "error: cannot write $spec_file" >&2; exit 1; }
