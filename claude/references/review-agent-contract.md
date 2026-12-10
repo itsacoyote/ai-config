@@ -1,7 +1,8 @@
 # Review Agent Contract
 
-Shared baseline that all review agents (`reviewer`, `security-scan`, `qa-review`,
-`design-review`, `plan-review`, `pr-security`, `pr-tests`) adhere to. Each agent's
+Shared baseline that all review agents (`reviewer`, `qa-review`, `design-review`,
+`plan-review`, `pr-security`, `pr-tests`) adhere to. `reviewer` runs the `senior-review` and
+`security-scan` skills as lenses. Each agent's
 file cites this reference and then states its own deviations inline — don't duplicate here
 what's stated there.
 
