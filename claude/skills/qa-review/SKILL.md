@@ -56,7 +56,7 @@ Use the layout of [`review-findings-format.md`](../../references/review-findings
 
 Gap grading:
 
-- **HIGH:** a spec user story or acceptance criterion has no test; a red suite; an e2e suite that could not run; a feature that is broken.
+- **HIGH:** a spec user story or acceptance criterion has no test; a red suite; a suite that could not run; a feature that is broken.
 - **MEDIUM:** a weak or wrong test (asserts a mock, or would pass with the code deleted).
 - **LOW:** a minor gap.
 
@@ -79,7 +79,7 @@ In a `pr-review` pass, if the feature could not be exercised: print `QA: not exe
 
 ## Re-check
 
-When the caller passes findings to confirm, drive only the findings given again. Run no suite. Print a `Re-check:` list as the format file defines it, with its three answers: `fixed`, `not fixed`, and `cannot confirm from the code`, which you use when the app could not be driven again (say why in `Not checked`). A new problem you see while driving follows the list as a normal finding. Then print `Not checked:`. Print no `Suites:`, `E2E:`, or `QA:` line.
+When the caller passes findings to confirm, drive only the findings given again. Run no suite, with one exception: for a finding whose `Evidence: driven` line names a suite command, start the app the way the line says and run that suite command again, then answer `fixed` or `not fixed` (`cannot confirm from the code` when the app cannot be started). Every other suite stays unrun. Print a `Re-check:` list as the format file defines it, with its three answers: `fixed`, `not fixed`, and `cannot confirm from the code`, which you use when the app could not be driven again (say why in `Not checked`). A new problem you see while driving follows the list as a normal finding. Then print `Not checked:`. Print no `Suites:`, `E2E:`, or `QA:` line.
 
 ## Missing input
 
