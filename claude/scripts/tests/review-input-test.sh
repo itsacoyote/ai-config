@@ -5,8 +5,11 @@
 # The defect to prevent is content that closes its own fence, so the fence tests
 # parse the written file the way a markdown reader does (headings count only
 # outside a fence) and compare each section body byte for byte with what git
-# prints. A fixed three-backtick fence, or a fence scan that misses an invalid
-# byte, makes that comparison fail.
+# prints. They also check the fence length. A diff line starts with +, - or a
+# space, so a diff can never equal a bare fence line: for the Diff section a fixed
+# three-backtick fence, or a fence scan that misses an invalid byte, is caught by
+# the fence-length checks, not by the body comparison. Only a commit message line
+# of three backticks makes the body comparison fail.
 #
 # Each guard was mutation-tested: delete the guard, see the named test fail,
 # restore. Guards: fence length (keeps a diff that contains a run of four
@@ -14,7 +17,8 @@
 # --no-ext-diff/--no-textconv (keeps a diff that runs no configured program),
 # NUL removal before the scan (keeps a diff line with a NUL byte), inside-repository
 # refusal by folder identity and by symlink, label, spec-id and --base validation,
-# refusal of an existing folder or symlink at an output name, bd failure.
+# refusal of an existing folder or symlink at an output name, bd failure, and the
+# base resolution in diff-scope.sh (a stale local default branch).
 # The signal trap (HUP INT TERM exits) has no test: a signal test is timing-dependent.
 #
 # Usage:  bash claude/scripts/tests/review-input-test.sh
@@ -107,6 +111,20 @@ diff_file() { git_in diff --no-ext-diff --no-textconv "$1" > "$TMP/want.diff"; }
 rev() { git_in rev-parse "$1"; }
 TAB="$(printf '\t')"
 
+# mkclone — a clone of a bare remote, on main, with one pushed commit. Sets REMOTE,
+# SEED (a second clone that pushes to the remote), REPO and OUTD.
+REMOTE=''
+SEED=''
+mkclone() {
+  N=$((N + 1))
+  REMOTE="$TMP/remote$N.git"; SEED="$TMP/seed$N"; REPO="$TMP/repo$N"
+  OUTD="$TMP/out$N"; mkdir -p "$OUTD"
+  git init -q --bare "$REMOTE" && git init -q "$SEED" &&
+  ( cd "$SEED" && printf 'one\ntwo\n' > old.txt && git add -A && git commit -qm base &&
+    git push -q "$REMOTE" main ) &&
+  git clone -q "$REMOTE" "$REPO" || { echo "clone fixture setup failed" >&2; exit 1; }
+}
+
 section 'range and head'
 
 mkrepo
@@ -133,6 +151,66 @@ if [ "$STATUS" = 0 ] && grep -qx "Range: $c1..$head" "$f" && body_equals "$f" Di
   ok '--task <base> narrows the range to that base'
 else
   not_ok "--task <base> narrows the range to that base (status=$STATUS): $OUT $ERR"
+fi
+
+section 'base resolution'
+
+# Regression: the local default branch is one commit behind origin/main and the
+# feature branch was cut from origin/main. A merge-base taken from the local branch
+# alone puts the already-merged commit in the range.
+mkclone
+( cd "$SEED" && echo m > merged.txt && git add -A && git commit -qm merged && git push -q "$REMOTE" main ) || exit 1
+git_in fetch -q origin
+local_main="$(rev refs/heads/main)"; remote_main="$(rev refs/remotes/origin/main)"
+git_in switch -q -c feature --no-track refs/remotes/origin/main
+echo f > "$REPO/feat.txt"; commitf feat
+head="$(rev HEAD)"
+if [ "$local_main" = "$remote_main" ] || ! git_in merge-base --is-ancestor "$local_main" "$remote_main"; then
+  not_ok "uses origin/main as the base when the local main is behind (fixture: local main must be a strict ancestor of origin/main)"
+else
+  run_ri --out "$OUTD"
+  f="$(input_path)"
+  parse_section "$f" 'Changed files' body > "$TMP/got.files"
+  if [ "$STATUS" = 0 ] && grep -qx "Range: $remote_main..$head" "$f" &&
+     grep -qxF "A${TAB}feat.txt" "$TMP/got.files" && ! grep -q 'merged.txt' "$TMP/got.files"; then
+    ok 'uses origin/main as the base when the local main is behind it'
+  else
+    not_ok "uses origin/main as the base when the local main is behind it (status=$STATUS): $(grep '^Range:' "$f" 2>/dev/null)"
+  fi
+fi
+
+# Mirror: local main has an unpushed commit and the feature branch was cut from it.
+mkclone
+echo l > "$REPO/local.txt"; commitf local-only
+local_main="$(rev refs/heads/main)"; remote_main="$(rev refs/remotes/origin/main)"
+git_in switch -q -c feature
+echo f > "$REPO/feat.txt"; commitf feat
+head="$(rev HEAD)"
+if [ "$local_main" = "$remote_main" ] || ! git_in merge-base --is-ancestor "$remote_main" "$local_main"; then
+  not_ok "uses the local main as the base when it is ahead of origin/main (fixture: origin/main must be a strict ancestor of local main)"
+else
+  run_ri --out "$OUTD"
+  f="$(input_path)"
+  parse_section "$f" 'Changed files' body > "$TMP/got.files"
+  if [ "$STATUS" = 0 ] && grep -qx "Range: $local_main..$head" "$f" &&
+     grep -qxF "A${TAB}feat.txt" "$TMP/got.files" && ! grep -q 'local.txt' "$TMP/got.files"; then
+    ok 'uses the local main as the base when it is ahead of origin/main'
+  else
+    not_ok "uses the local main as the base when it is ahead of origin/main (status=$STATUS): $(grep '^Range:' "$f" 2>/dev/null)"
+  fi
+fi
+
+# --base given as a commit id is not a branch name and resolves as given.
+mkrepo
+echo a > "$REPO/a.txt"; commitf one
+c1="$(rev HEAD)"
+echo b > "$REPO/b.txt"; commitf two
+run_ri --out "$OUTD" --base "$c1"
+f="$(input_path)"
+if [ "$STATUS" = 0 ] && grep -qx "Range: $c1..$(rev HEAD)" "$f"; then
+  ok 'resolves a --base that is a commit id as given'
+else
+  not_ok "resolves a --base that is a commit id as given (status=$STATUS): $OUT $ERR"
 fi
 
 section 'changed files'
@@ -170,6 +248,19 @@ if body_equals "$f" Diff "$TMP/want.diff" && [ "$(fence_len "$f" Diff)" -ge 5 ];
   ok 'keeps a diff that contains a run of four backticks inside its fence'
 else
   not_ok "keeps a diff that contains a run of four backticks inside its fence (fence length: $(fence_len "$f" Diff))"
+fi
+
+mkrepo
+printf 'keep\n````\nkeep2\nchange-me\nkeep3\n' > "$REPO/ctx.txt"; commitf ctx-base
+c1="$(rev HEAD)"
+printf 'keep\n````\nkeep2\nchanged\nkeep3\n' > "$REPO/ctx.txt"; commitf ctx-change
+run_ri --out "$OUTD" --task "$c1"
+f="$(input_path)"
+diff_file "$c1..$(rev HEAD)"
+if body_equals "$f" Diff "$TMP/want.diff" && grep -qx ' ````' "$TMP/want.diff" && [ "$(fence_len "$f" Diff)" -ge 5 ]; then
+  ok 'keeps a diff whose unchanged context line holds a run of four backticks inside its fence'
+else
+  not_ok "keeps a diff whose unchanged context line holds a run of four backticks inside its fence (fence length: $(fence_len "$f" Diff))"
 fi
 
 mkrepo

@@ -1,7 +1,7 @@
 #!/bin/sh
 # review-input.sh — write the review input file (and optional spec file) for a review spawn.
 #
-# Contract A in claude/references/diff-scope.md. The range comes from diff-scope.sh
+# See "Writing the review input file (caller side)" in claude/references/diff-scope.md. The range comes from diff-scope.sh
 # (same folder); this script holds no range logic. Run it from inside the repository.
 #
 # Usage:  review-input.sh --out <dir> [--label <name>] [--task [<base-sha>]]

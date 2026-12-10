@@ -9,7 +9,8 @@
 #
 # Modes:
 #   (default) branch scope — everything on this branch vs the default branch:
-#               base = git merge-base HEAD <default-branch>
+#               base = git merge-base HEAD <default-branch>, taken from the local
+#               branch or origin/<default-branch>, whichever is closer to HEAD
 #   --task [<base-sha>]     per-task scope — the implementer's commit(s):
 #               base = <base-sha> if given, else HEAD~1 (single-commit task)
 #   --base <branch>         override the default branch (else origin/HEAD, else main)
@@ -39,7 +40,7 @@ while [ $# -gt 0 ]; do
     --base)
       [ $# -ge 2 ] || { echo "error: --base needs a branch" >&2; exit 2; }
       BASE_OVERRIDE="$2"; shift 2 ;;
-    -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
     *) echo "error: unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -61,7 +62,23 @@ else
     BR="$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's|refs/remotes/origin/||')"
     [ -n "$BR" ] || BR="main"
   fi
-  base="$(git merge-base HEAD "$BR" 2>/dev/null)" || { echo "error: cannot compute merge-base of HEAD and '$BR' (does the branch exist?)" >&2; exit 1; }
+  # Full ref names keep a tag with the same short name out of the result.
+  local_base="$(git merge-base HEAD "refs/heads/$BR" 2>/dev/null)" || local_base=""
+  remote_base="$(git merge-base HEAD "refs/remotes/origin/$BR" 2>/dev/null)" || remote_base=""
+  if [ -n "$local_base" ] && [ -n "$remote_base" ]; then
+    # The local branch can lag origin or lead it; the base closer to HEAD wins.
+    # Diverged bases keep the local one.
+    base="$local_base"
+    if [ "$local_base" != "$remote_base" ] && git merge-base --is-ancestor "$local_base" "$remote_base" 2>/dev/null; then
+      base="$remote_base"
+    fi
+  elif [ -n "$local_base" ]; then
+    base="$local_base"
+  elif [ -n "$remote_base" ]; then
+    base="$remote_base"
+  else
+    base="$(git merge-base HEAD "$BR" 2>/dev/null)" || { echo "error: cannot compute merge-base of HEAD and '$BR' (does the branch exist?)" >&2; exit 1; }
+  fi
 fi
 
 if [ "$RANGE_ONLY" = 1 ]; then

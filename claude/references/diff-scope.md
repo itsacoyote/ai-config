@@ -7,9 +7,11 @@ here instead of restating the model.
 ## What a diff scope is
 
 A diff scope is a **pinned identifier for the change under review**. A spawner (validate or
-autorun) resolves it once — from the current git state — and passes the already-pinned range
-to every review agent in the dispatch. The agents receive the scope, not the diff content:
-each agent fetches the content itself (`git diff <base>..<head>`) against the pinned range.
+autorun) resolves it once — from the current git state — and pins the range for every review
+agent in the dispatch. `reviewer` gets the diff in a review input file (see
+[Writing the review input file](#writing-the-review-input-file-caller-side)). The range-only
+dispatch is for `qa-review` and `design-review`: they receive the scope, not the diff content,
+and fetch the content themselves (`git diff <base>..<head>`) against the pinned range.
 
 This matters because:
 
@@ -60,7 +62,10 @@ sh ${CLAUDE_SKILL_DIR}/../../references/diff-scope.sh
 ```
 
 The default branch is resolved from `origin/HEAD` (fallback `main`); override with
-`--base <branch>`.
+`--base <branch>`. The base is the merge-base of HEAD with the local branch or with
+`origin/<branch>`: when both exist and one merge-base is an ancestor of the other, the one closer
+to HEAD is used, so a local branch that lags `origin` does not pull merged commits into the range.
+A `--base` value that is not a branch name, such as a commit id, is used as given.
 
 ### Per-task scope (autorun per-task reviews)
 
@@ -108,7 +113,7 @@ The file holds the header lines `Range:`, `Head:`, `Uncommitted changes:`, then 
 code fence longer than any backtick run in that body (minimum three), so diff text cannot close its
 own fence. The diff runs with `--no-ext-diff --no-textconv`.
 
-## Dispatch to agents that keep the shell (Contract B2)
+## Dispatch to agents that keep the shell
 
 `qa-review` and `design-review` keep the shell and read the diff themselves. They are passed:
 

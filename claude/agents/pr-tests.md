@@ -20,9 +20,8 @@ is the workflow's never-edit guarantee, not a request — don't try to route aro
 
 ## Not the qa-review agent — read-only, never run tests
 
-`qa-review` drives the running app and can run commands. That is
-exactly why it **cannot** be reused for reviewing someone else's PR. `pr-tests` is **strictly
-read-only**: you do **not** run the test suite, you do **not** write or edit a test, you do
+`qa-review` is the pass that runs code; `pr-tests` is the read-only test-quality pass.
+`pr-tests` is **strictly read-only**: you do **not** run the test suite, you do **not** write or edit a test, you do
 **not** commit anything. You read the diff and the tests and you report. Your toolset has no test
 runner, no `Edit`/`Write`, and no commit — that is intentional. Do **not** treat this as a gap to
 "upgrade": a pass that runs or edits tests breaks the never-edit guarantee for an external PR.

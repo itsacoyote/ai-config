@@ -28,11 +28,11 @@ Trivial changes (typo, copy, config) do not need this gate. Use it for real feat
 2. **Input and spec files.** Pick a folder outside the repository: the session scratchpad folder, or a new one from `mktemp -d` (run it as its own command). List the child ids, then write the files, with one `--spec` for the epic and one for each child id:
 
    ```bash
-   bd list --parent <epic-id> --all --json | jq -r '.[].id'
+   bd list --parent <epic-id> --all --json | jq -r '.[] | select(((.labels // []) | map(startswith("finding:")) | any) | not) | .id'
    sh ${CLAUDE_SKILL_DIR}/../../references/review-input.sh --out <folder> --label validate --spec <epic-id> --spec <child-id> --spec <child-id>
    ```
 
-   The epic's own text lists child tasks by title only, so the child ids carry the acceptance criteria. Without `--json` the list prints the epic first. The script prints `Input:`, `Head:`, and `Spec:`.
+   The epic's own text lists child tasks by title only, so the child ids carry the acceptance criteria. The filter leaves out `finding:*` children, which earlier runs filed and which are not spec. Without `--json` the list prints the epic first. The script prints `Input:`, `Head:`, and `Spec:`.
 
    If the input file says `Uncommitted changes: yes`, commit the work that belongs to the change (`Skill(git-commit)` first) and run the script again. If the new file still says `yes`, the leftover paths do not belong to the change: name them in the result's `Not checked:` and continue.
 
@@ -75,7 +75,7 @@ This section is the single home of every condition. `autorun`, `pr-review`, and 
 
 **Overrule.** A finding is set aside only when it contradicts the spec. Name the spec item as the reason. A reviewer's preference, a lean or cleanup argument, or the cost of the fix is not a reason. Each one goes on `Overruled:`. An overruled finding gets no fix and is not open: it stays out of the findings files, the fix passes, and Filing.
 
-A finding the orchestrator believes is factually wrong (the reviewer misread the code) is disputed. It is neither fixed nor overruled: make no change for it, and keep it in the findings file as the reviewer printed it, with no note, so a fresh reviewer answers it. If it is still open at step 7, file it with the code that disproves it, for the developer to decide. While it is open it is listed on `Unconfirmed:` as `<identity> — disputed: <the code that disproves it>` and keeps the result at `Changes needed`; a re-check answer of `fixed` closes it like any other finding. The context that wrote the code does not dismiss a finding about it.
+A finding the orchestrator believes is factually wrong (the reviewer misread the code) is disputed. It is neither fixed nor overruled: make no change for it, and keep it in the findings file as the reviewer printed it, with no note. A fresh reviewer answers it only when the re-check runs the reviewer of its lens. When a fix pass makes no commit and only disputed findings are open, go to step 7 at once. If it is still open at step 7, file it with the code that disproves it, for the developer to decide. While it is open it is listed on `Unconfirmed:` as `<identity> — disputed: <the code that disproves it>` and keeps the result at `Changes needed`; a re-check answer of `fixed` closes it like any other finding. The context that wrote the code does not dismiss a finding about it.
 
 **Fixed means confirmed.** A fix is confirmed by the check that matches the finding:
 - no `Evidence:` line: the re-check `reviewer` answers `fixed`;
