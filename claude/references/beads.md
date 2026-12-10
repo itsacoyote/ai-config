@@ -109,10 +109,6 @@ labels ad hoc:
 **Not labels** (body content — nothing filters on them): skill hints, the file-map slice,
 named tests, estimated scope, acceptance criteria.
 
-**Legacy fallback:** issues created before this taxonomy may carry body markers instead
-(`Security-sensitive: yes`, `Risk: review-per-task`). The label is canonical; check the body
-marker only when a label query on an older epic comes back empty.
-
 ## Command cheat sheet
 
 ```bash
@@ -186,10 +182,12 @@ Hard-won details when an agent (not a human) runs `bd`:
   the tasks / file map and re-reviews); a fundamentally wrong approach sends the work back to
   Define.
 - **Implement** → `bd ready` to find the next task, `bd update <id> --claim` before
-  starting it, `bd close <id>` once its commit lands. Findings from a per-task review
-  are addressed in-flight; no separate beads issues are created for them.
+  starting it, `bd close <id>` once its commit lands. A `risk:review-per-task` task is closed only after
+  its review has nothing blocking open. Findings from a per-task review are fixed in its fix
+  passes; findings still open after two passes are filed as `finding:<lens>` issues (`validate`
+  step 7).
 - **Validate** → file an issue per unresolved finding from the reviewers
-  (`senior-review`, `security-scan`, `design-review` on frontend changes, `qa-review`),
+  (`reviewer` with the code-quality and security lenses, `design-review` on frontend changes, `qa-review`),
   labelled `finding:<lens>` per the [labels registry](#labels-the-workflow-taxonomy);
   close them as fixes land. The validation summary goes on the epic.
 - **Document** → file issues for any documentation deliberately deferred; otherwise

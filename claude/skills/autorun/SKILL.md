@@ -81,12 +81,12 @@ a missing `Re-Define:` line count.
 - **`Re-Define: yes`** → **exception-stop** (see below): halt and surface to the human. Revising
   the plan can't fix a flawed premise, so the human decides. This is the existing safety-halt,
   **not** a new routine human gate.
-- **Could not review** (a `Could not review:` line, or a `Not checked:` line with no `Re-Define:`
-  line) → handle per the Complete output paragraph of the gate rule. Do not proceed.
+- **Could not review** (per the Complete output and Plan gate paragraphs of the gate rule) → do
+  not proceed.
 - **A blocking finding with `Re-Define: no`** (a missing task, a leaky interface, wrong
   sequencing) → **you revise the plan** — adjust the beads tasks / file map (you own the beads
-  lifecycle) — and re-spawn `plan-review`. At most 3 revisions; a blocking finding still open
-  after the third → **exception-stop**.
+  lifecycle) — and re-spawn `plan-review` after each revision. If the review after the third
+  revision has any blocking finding (new or carried), **exception-stop**.
 - **No blocking finding** → proceed to the implement loop.
 
 The orchestrator owns the plan revisions; `plan-review` only reviews and reports (read-only on
@@ -101,19 +101,23 @@ point — would otherwise be skipped on resume. Pull it back in before taking ne
 ```
 # resume: reclaim anything left in progress from a prior run
 for each in_progress task under the epic (claimed, not closed):
-  re-dispatch it (DISPATCH below), with the commit before its first commit as its base;
-  after its review (if it has the label), bd close <id>
+  read its base: the latest `review-base: <sha>` line from `bd comments <id>`
+  no such comment: run `git rev-parse HEAD` and record it with `bd comment <id> "review-base: <sha>"`;
+    commits from before the interruption are not in its review (say so in the developer line)
+  re-dispatch it (DISPATCH below) and handle the returned status as in the loop below
 
 # then drain ready work
 while `bd ready` lists an implementable task (skip the epic / non-leaf issues):
   pick the highest-priority ready task
   bd update <id> --claim
-  record `git rev-parse HEAD` as the task's base
+  run `git rev-parse HEAD`, then record it with `bd comment <id> "review-base: <sha>"`
   spawn the `implementer` agent (Agent tool) with the DISPATCH below
   on the implementer's returned status:
     DONE               → per-task review if the task has `risk:review-per-task`; then bd close <id>
-    DONE_WITH_CONCERNS → triage: fix correctness before closing; file follow-up issues for the rest
-    NEEDS_CONTEXT      → supply what's missing, re-dispatch the same task (bounded: 3, then exception-stop)
+    DONE_WITH_CONCERNS → triage: fix correctness first, file follow-up issues for the rest;
+                         then per-task review if the task has `risk:review-per-task`; then bd close <id>
+    NEEDS_CONTEXT      → supply what's missing, re-dispatch the same task with its recorded base
+                         (bounded: 3, then exception-stop)
     BLOCKED            → exception-stop: halt and surface to the human
   continue to the next ready task
 ```
@@ -135,41 +139,45 @@ pulls anything extra it needs from beads itself.
 
 ## Per-task review
 
-**Trigger.** A task is reviewed after it returns DONE only when it carries the
+**Trigger.** A task is reviewed after it returns DONE or DONE_WITH_CONCERNS only when it carries the
 `risk:review-per-task` label (`bd show <id>`). The label is the only trigger autorun applies on
 its own. A task without it is covered by the `validate` pass at the end, and there is no
 per-task security scan.
 
-**Launch override.** A cadence instruction the developer gave at launch still applies, with the
+**Launch override.** A review instruction the developer gave at launch still applies, with the
 same per-task review — e.g. *"review every task"*, *"only validate at the end"*, *"review tasks
 3 and 7 individually"*. The end-of-run `validate` runs regardless.
 
 **Dispatch.**
 1. Pick a folder outside the repository: the session scratchpad folder, or a new one from
-   `mktemp -d` (its own command). Write the files, where `<base-sha>` is the head recorded
-   before the task started:
+   `mktemp -d` (its own command). Write the files, where `<base-sha>` is the task's recorded
+   `review-base`. A task whose range has no commits is not reviewed; say so in the developer
+   line:
 
    ```bash
    sh ${CLAUDE_SKILL_DIR}/../../references/review-input.sh --out <folder> --label task-<id> --task <base-sha> --spec <task-id> --spec <epic-id>
    ```
 
-   If the input file says `Uncommitted changes: yes`, follow step 2 of
-   [validate](../validate/SKILL.md#steps).
+   If the input file says `Uncommitted changes: yes`, commit the work that belongs to the task
+   (`Skill(git-commit)` first) and run the script again.
 2. Spawn `reviewer` (Agent tool) with the code-quality lens
    `${CLAUDE_SKILL_DIR}/../senior-review/SKILL.md`, Scope `task`, the input file (named as a
    review input file), its `Head:`, the spec file, and the format path
    `${CLAUDE_SKILL_DIR}/../../references/review-findings-format.md`, all as absolute paths.
-3. In the same turn, spawn `design-review` in static mode when the task's changed files include a
-   frontend file (the extension list in step 3 of [validate](../validate/SKILL.md#steps)). Pass it
+3. In the same turn, spawn `design-review` in static mode when the `## Changed files` section of the
+   input file lists a frontend file (the extension list in step 3 of
+   [validate](../validate/SKILL.md#steps)). Pass it
    the `Diff scope:` line from
    `sh ${CLAUDE_SKILL_DIR}/../../references/diff-scope.sh --task <base-sha>`, the format path, and
    the spec file.
 
 **Decide.** Merge and decide per the [gate rule](../validate/SKILL.md#gate-rule). With blocking
-findings, run steps 5 to 7 of [validate](../validate/SKILL.md#steps): at most two fix passes
-(the implementer fixes them, or you do), each followed by a re-check; step 6 takes the spec file
-from this dispatch. Findings still open after step 7 → **exception-stop**. Run `bd close <id>`
-only when nothing blocking is open.
+findings, run steps 5 to 7 of [validate](../validate/SKILL.md#steps) for this task: you fix and
+commit (step 5), at most two fix passes, each followed by a re-check that takes the spec file from
+this dispatch; no security reviewer joins the re-check (Commits paragraph of the gate rule).
+When nothing blocking is open, control returns here and you run `bd close <id>`. Findings still
+open after the second fix pass are filed as step 7 and the Filing paragraph say, then
+**exception-stop**.
 
 **Show the developer**, per reviewed task: one line with the task id, the merged list in its
 final state, and the result block from the Result paragraph of the gate rule.
@@ -191,9 +199,11 @@ user names models at launch, use those.
 An exception-stop is a **safety halt** that hands control back to the human mid-run — distinct
 from the two gates. Stop and surface — don't grind or guess — when:
 
-- `plan-review` returns `Re-Define: yes`, or its findings are
-  still blocking after 3 plan revisions,
-- a task's review still has blocking findings after two fix passes (step 7 of `validate`),
+- `plan-review` returns `Re-Define: yes`, or the review after the third plan revision still has
+  a blocking finding (the plan-review gate),
+- a task's review still has blocking findings after two fix passes (its findings are filed),
+- a required reviewer (plan or per-task) still could not review after one respawn, or cannot be
+  spawned (Complete output paragraph of the gate rule),
 - the implementer returns **BLOCKED**, or
 - an action hits a permission denial it can't proceed past.
 
