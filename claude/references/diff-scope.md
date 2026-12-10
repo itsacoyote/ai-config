@@ -69,11 +69,12 @@ commit(s):
 
 ```bash
 sh ${CLAUDE_SKILL_DIR}/../../references/diff-scope.sh --task              # single-commit task (base = HEAD~1)
-sh ${CLAUDE_SKILL_DIR}/../../references/diff-scope.sh --task <first-sha>  # multi-commit task: explicit base autorun knows
+sh ${CLAUDE_SKILL_DIR}/../../references/diff-scope.sh --task <base-sha>   # multi-commit task: explicit base autorun knows
 ```
 
-For a multi-commit task, pass the first commit of the task (autorun knows it from the
-implementer's return); the range runs through `HEAD`.
+For a multi-commit task, pass the commit before the task's first commit, which is the head
+recorded before the task started. The range is `<base-sha>..HEAD`, and a range excludes its
+base, so the first commit's own changes would drop out if it were the base.
 
 ### Reading the diff yourself (e.g. document)
 
@@ -117,7 +118,7 @@ own fence. The diff runs with `--no-ext-diff --no-textconv`.
 - for `design-review`, its mode (`validate` and `autorun` use static mode in the parallel spawn).
 
 To confirm findings marked `Evidence: driven`, the orchestrator spawns the agent again with those
-findings. The agent drives only those and answers each in a `Re-check:` list (`fixed | not fixed`),
+findings. The agent drives only those and answers each in a `Re-check:` list (`fixed | not fixed | cannot confirm from the code`),
 then prints `Not checked:`.
 
 The sections below apply only to agents that keep the shell (`qa-review`, `design-review`).

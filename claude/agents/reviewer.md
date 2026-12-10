@@ -44,7 +44,7 @@ Follow the lens skill end to end, within the scope above. When the dispatch has 
 
 ## Re-check
 
-Scope `re-check` comes with a findings file. For each finding in it, answer `fixed`, `not fixed`, or `cannot confirm from the code`. Then look for new correctness, coherence, and YAGNI problems in the fix diff only. Use the spec only to judge whether a fix contradicts it.
+Scope `re-check` comes with a findings file. For each finding in it, answer `fixed`, `not fixed`, or `cannot confirm from the code`. Then look for new problems the lens covers, in the fix diff only. Use the spec only to judge whether a fix contradicts it.
 
 ## Return
 
