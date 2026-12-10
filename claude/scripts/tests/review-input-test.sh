@@ -18,7 +18,8 @@
 # NUL removal before the scan (keeps a diff line with a NUL byte), inside-repository
 # refusal by folder identity and by symlink, label, spec-id and --base validation,
 # refusal of an existing folder or symlink at an output name, bd failure, and the
-# base resolution in diff-scope.sh (a stale local default branch).
+# base resolution in diff-scope.sh (a stale local default branch), and the dash
+# guard on diff-scope.sh --base.
 # The signal trap (HUP INT TERM exits) has no test: a signal test is timing-dependent.
 #
 # Usage:  bash claude/scripts/tests/review-input-test.sh
@@ -198,6 +199,18 @@ else
   else
     not_ok "uses the local main as the base when it is ahead of origin/main (status=$STATUS): $(grep '^Range:' "$f" 2>/dev/null)"
   fi
+fi
+
+# A dash-leading --base must not reach git as an option: --octopus makes
+# git merge-base print HEAD, which is an empty range that looks like success.
+mkrepo
+echo a > "$REPO/a.txt"; commitf one
+DS_OUT="$(cd "$REPO" && sh "$(dirname "$SCRIPT")/diff-scope.sh" --base --octopus --range 2>"$TMP/stderr")"
+DS_STATUS=$?
+if [ "$DS_STATUS" = 2 ] && [ -z "$DS_OUT" ] && [ -s "$TMP/stderr" ]; then
+  ok 'diff-scope.sh exits 2 and prints no range for a --base that starts with a dash'
+else
+  not_ok "diff-scope.sh exits 2 and prints no range for a --base that starts with a dash (status=$DS_STATUS): $DS_OUT"
 fi
 
 # --base given as a commit id is not a branch name and resolves as given.

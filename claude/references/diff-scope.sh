@@ -39,8 +39,9 @@ while [ $# -gt 0 ]; do
       ;;
     --base)
       [ $# -ge 2 ] || { echo "error: --base needs a branch" >&2; exit 2; }
+      [ "${2#-}" = "$2" ] || { echo "error: --base must not start with a dash" >&2; exit 2; }
       BASE_OVERRIDE="$2"; shift 2 ;;
-    -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
     *) echo "error: unknown argument: $1" >&2; exit 2 ;;
   esac
 done

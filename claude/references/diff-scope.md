@@ -160,23 +160,14 @@ The file list in the scope line is a convenience; the agent may re-derive it wit
 ## Fallback (mandatory)
 
 If no diff scope is passed — standalone invocation, ad-hoc use, or a spawner that has not
-yet been updated — the agent falls back to its own base-detection. Behavior is identical to
-today:
+yet been updated — the agent gets the range from the script:
 
 ```bash
-BASE=$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's|refs/remotes/origin/||')
-git diff $(git merge-base HEAD ${BASE:-main}) HEAD
+sh ~/.claude/references/diff-scope.sh --range
+git diff <the range it prints>
 ```
 
-Agents that have `Bash(git merge-base *)` and `Bash(git symbolic-ref *)` in their tool
-allowlist use the snippet above. Agents whose allowlist covers only `Bash(git diff *)` may
-use the three-dot form instead:
-
-```bash
-git diff origin/${BASE:-main}...HEAD
-```
-
-Either fallback produces a complete, standalone review with no scope passed.
+Use `--name-only` on the same range for the file list.
 
 ## Rationale — scope, not content
 
