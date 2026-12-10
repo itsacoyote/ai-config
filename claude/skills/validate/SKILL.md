@@ -11,7 +11,7 @@ The last gate before a change ships: one parallel review, one merged list, at mo
 
 Run this from the main session. It spawns agents, and subagents cannot spawn subagents.
 
-`autorun` runs this at the end of its loop by reading and following this skill directly (it cannot invoke a `disable-model-invocation` skill through the Skill tool). The fix loop is steps 5 to 7. A per-task review under `autorun` runs those steps with no security reviewer in the re-check and no Completion, and stops at step 7 as written. `autorun` owns the per-task dispatch.
+`autorun` runs this at the end of its loop by reading and following this skill directly (it cannot invoke a `disable-model-invocation` skill through the Skill tool). The fix loop is steps 5 to 7. A per-task review under `autorun` runs steps 5 to 7 with no Completion; `autorun` owns the per-task dispatch.
 
 **Preflight (required).** Before doing any workflow work, verify beads is set up:
 `sh ${CLAUDE_SKILL_DIR}/../../references/beads-preflight.sh`. If it exits non-zero, **stop** — do not
@@ -50,16 +50,16 @@ Trivial changes (typo, copy, config) do not need this gate. Use it for real feat
 
 4. **One merged list.** Merge the outputs by the [gate rule](#gate-rule). Number the findings, tag each with its reviewer, and keep their `Evidence:` lines and `qa-review`'s `Suites:` line. If nothing blocks, go to Completion.
 
-5. **Fix pass.** Fix each open blocking finding as its `Fix:` says, then commit (`Skill(git-commit)` first). Then run the checks in [After a fix pass](#after-a-fix-pass): `project-checks`, the `Suites:` commands (only when `qa-review` ran), and the `Evidence: <shell command>` of each fixed finding.
+5. **Fix pass.** Fix each open blocking finding as its `Fix:` says, then commit (`Skill(git-commit)` first). Then run the checks in the After a fix pass paragraph of the [Gate rule](#gate-rule).
 
 6. **Re-check.** Record the `Head:` the reviewers saw as `<head-before-fix>`; `<n>` is the fix pass number.
-   - Commits made: run `sh ${CLAUDE_SKILL_DIR}/../../references/review-input.sh --out <folder> --label recheck-<n> --task <head-before-fix>`. Write the findings files with the Write tool into `<folder>`, as the [Gate rule](#gate-rule) routes them. Spawn a `reviewer` with the code-quality lens, and a second with the security lens when the join rule in [Commits](#gate-rule) holds. Each dispatch carries, as absolute paths: its lens, the new input file (named as a review input file) and its `Head:`, the spec file from step 2, the format file, Scope `re-check`, and its findings file.
+   - Commits made: run `sh ${CLAUDE_SKILL_DIR}/../../references/review-input.sh --out <folder> --label recheck-<n> --task <head-before-fix>`. Write the findings files with the Write tool into `<folder>`, as the [Gate rule](#gate-rule) routes them. Spawn a `reviewer` with the code-quality lens, and a second with the security lens when the join rule in the Commits paragraph of the [Gate rule](#gate-rule) holds. Each dispatch carries, as absolute paths: its lens, the new input file (named as a review input file) and its `Head:`, the spec file from step 2, the format file, Scope `re-check`, and its findings file.
    - Findings with `Evidence: driven — …`: spawn `qa-review` first, with only its findings. After it returns, spawn `design-review` in runtime mode, with only its findings. Only one agent can drive the app.
    - No commits: spawn no `reviewer`.
 
-   Apply [Fixed means confirmed](#gate-rule) to every answer. If nothing blocking is open, go to Completion. New blocking findings from any re-check agent count as open.
+   Apply [Fixed means confirmed](#gate-rule) to every answer. If nothing blocking is open, go to Completion. New blocking findings from any re-check agent count as open. Otherwise, with fewer than two fix passes used, go to step 5; with two used, go to step 7.
 
-7. **Stop at two.** At most two fix passes run, each followed by step 5's checks and step 6. If blocking findings remain after the second re-check, file each as in [Filing](#gate-rule) with `bd create "<title>" -t task -l finding:<lens> --parent <epic-id> -d "<the finding as printed, and what was tried>" --silent`, stop, and report what remains, what was tried, and your assessment of the root cause. Two passes that did not converge point to a design problem a third patch will not fix.
+7. **Stop at two.** At most two fix passes run, each followed by step 5's checks and step 6. If blocking findings remain after the second re-check, file each as the Filing paragraph of the [Gate rule](#gate-rule) says, with `bd create "<title>" -t task -l finding:<senior|security|qa|design> --parent <epic-id> -d "<the finding as printed, and what was tried>" --silent`, stop, and report what remains, what was tried, and your assessment of the root cause. Two passes that did not converge point to a design problem a third patch will not fix.
 
 ## Gate rule
 
@@ -73,22 +73,22 @@ This section is the single home of every condition. `autorun`, `pr-review`, and 
 
 **Merge.** Two findings join only when they describe the same problem at overlapping lines. Keep the higher severity and a fix that resolves both. Different problems on the same lines stay separate. Match findings across passes by identity (location plus the first sentence of `What`), not by number, because numbers restart in each output.
 
-**Overrule.** A finding is set aside only when it contradicts the spec. Name the spec item as the reason. A reviewer's preference, a lean or cleanup argument, or the cost of the fix is not a reason. Each one goes on `Overruled:` and stays out of the findings files.
+**Overrule.** A finding is set aside only when it contradicts the spec. Name the spec item as the reason. A reviewer's preference, a lean or cleanup argument, or the cost of the fix is not a reason. Each one goes on `Overruled:`, and an overruled finding is not fixed.
 
-A finding the orchestrator believes is factually wrong (the reviewer misread the code) is disputed. It is neither fixed nor overruled: make no change for it, and keep it in the findings file as the reviewer printed it, with no note, so a fresh reviewer answers it. If it is still open at step 7, file it with the code that disproves it, for the developer to decide. It is listed on `Unconfirmed:` as `<identity> — disputed: <the code that disproves it>` and keeps the result at `Changes needed`. The context that wrote the code does not dismiss a finding about it.
+A finding the orchestrator believes is factually wrong (the reviewer misread the code) is disputed. It is neither fixed nor overruled: make no change for it, and keep it in the findings file as the reviewer printed it, with no note, so a fresh reviewer answers it. If it is still open at step 7, file it with the code that disproves it, for the developer to decide. While it is open it is listed on `Unconfirmed:` as `<identity> — disputed: <the code that disproves it>` and keeps the result at `Changes needed`; a re-check answer of `fixed` closes it like any other finding. The context that wrote the code does not dismiss a finding about it.
 
 **Fixed means confirmed.** A fix is confirmed by the check that matches the finding:
 - no `Evidence:` line: the re-check `reviewer` answers `fixed`;
 - `Evidence: <shell command>`: the command passes when run again;
 - `Evidence: driven — …`: the agent that reported it, spawned again with only those findings, answers `fixed`.
 
-`not fixed` and `cannot confirm from the code` both mean not fixed. A `cannot confirm` finding goes on `Unconfirmed:` until a later re-check answers `fixed`. When two re-check reviewers run, each gets only its own lens's findings, and any `not fixed` or `cannot confirm from the code` answer keeps a finding open.
+`not fixed` and `cannot confirm from the code` both mean not fixed. A `cannot confirm` finding goes on `Unconfirmed:` until a later re-check answers `fixed`. Any `not fixed` or `cannot confirm from the code` answer from a re-check reviewer keeps a finding open.
 
 **Findings files.** A finding with an `Evidence:` line is left out of every findings file, because the reviewer has no shell to reproduce it. The code-quality file holds every open finding without `Evidence:` that is not a security-lens finding, including those from `qa-review` and `design-review`. The security file holds the open security-lens findings. A file is written even when it holds no finding; its one line is then `No findings to confirm. Review the fix diff for new problems.`, because `reviewer` returns `Could not review: no findings file` without one.
 
-**After a fix pass.** The orchestrator runs `project-checks`, every command on `qa-review`'s `Suites:` line (each command stands alone; `qa-review` states how it runs), and the `Evidence: <shell command>` of each finding the pass fixed. A command that fails leaves its finding open. A failing `project-checks` gate or `Suites:` command that no finding names becomes a new blocking finding, with the failing test or gate as its location and the command as its `Evidence:`. Both go to the next fix pass; step 6 still runs.
+**After a fix pass.** The orchestrator runs `project-checks`, every command on `qa-review`'s `Suites:` line (each command stands alone; `qa-review` states how it runs), and the `Evidence: <shell command>` of each finding the pass fixed. A command that fails leaves its finding open. A failing `project-checks` gate or `Suites:` command that no finding names becomes a new blocking finding, with the failing test or gate as its location and the command as its `Evidence:`. The open finding and any new finding go to the next fix pass; step 6 still runs. A finding created from a failing gate or suite command is filed as `finding:qa`.
 
-**Commits.** A re-check spawns a `reviewer` only when the fix pass made commits; with none there is no new diff to review. The code-quality `reviewer` then always runs. The security `reviewer` joins only when a security finding was fixed, or the fix diff changed an owned file of a `security-sensitive` task. With no commits, a finding without `Evidence:` that is still open is not fixed, and the pass still counts as one of the two. A reviewer is never spawned from an input file written before a commit: run the script again after committing.
+**Commits.** A re-check spawns a `reviewer` only when the fix pass made commits; with none there is no new diff to review. The code-quality `reviewer` then runs. The security `reviewer` joins only when a security finding was fixed, or the fix diff changed an owned file of a `security-sensitive` task. In a per-task review it does not join. With no commits, a finding without `Evidence:` that is still open is not fixed, and the pass still counts as one of the two. A reviewer is never spawned from an input file written before a commit: run the script again after committing.
 
 **Filing.** A finding that remains is filed as an issue labelled `finding:senior` (code-quality lens), `finding:security`, `finding:qa`, or `finding:design`. Only the orchestrator files them; review agents file an issue only when the caller asks.
 
@@ -101,7 +101,7 @@ Unconfirmed: <identity>; ... | none
 Not checked: <reviewer>: <what>; ... | nothing
 ```
 
-- `Result:` is `Changes needed` exactly when a blocking finding is neither fixed-and-confirmed nor overruled; otherwise `Pass`. `⛔ Could not review` wins over `Changes needed`.
+- `Result:` is `Changes needed` when a blocking finding is neither fixed-and-confirmed nor overruled; otherwise `Pass`. `⛔ Could not review` wins over `Changes needed`.
 - `Overruled:` lists each set-aside finding with the spec item behind it.
 - `Unconfirmed:` lists findings a re-check answered `cannot confirm from the code`, and disputed findings.
 - `Not checked:` collects each reviewer's `Not checked:` line, plus leftover uncommitted paths from step 2.
