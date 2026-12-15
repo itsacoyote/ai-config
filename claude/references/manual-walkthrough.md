@@ -16,6 +16,10 @@ The reference relies on these caller preconditions:
 
 - The working tree is clean and on the commit under review. If not, the caller prints
   `QA: not exercised (working tree has uncommitted changes)` and does not run this.
+- In `pr-review` only, the caller has also ruled out three cases, each with its own line:
+  a fork PR (`QA: not exercised (fork PR)`), a checkout not at the PR head
+  (`QA: not exercised (checkout not at the PR head)`), and a diff that touches `.claude/`
+  (`QA: not exercised (PR changes .claude/)`).
 - The developer is present to answer questions and walk the steps.
 
 ## Prepare
@@ -27,15 +31,28 @@ The reference relies on these caller preconditions:
    lines, and ask before running it. The files that trigger this: the package manifest,
    lockfile, Makefile, `.env*`, dev-server config, and the README or other doc the command was
    read from. The list is not exhaustive. A same-repo PR is not trusted by default.
-3. **Start the dev server in the background in its own process group**, so it can be stopped as
-   a group. Stock macOS has no `setsid`; use `set -m` before backgrounding in bash, or
-   `perl -e 'setpgrp(0,0); exec @ARGV' -- <command>` (for example `npm run dev`).
-4. **Record the process group id** in an id file in the caller's scratch folder, so a resumed
-   run can stop it. A harness background task id may be recorded as well, but does not replace
-   the group id: it does not survive into a new session.
-5. **Ask the developer first** before any step that needs their input or a credential, and when
-   a port is already in use. App servers usually allow only one worktree at a time; check that a
-   running server belongs to this worktree before reusing it.
+3. **Ask the developer first** before any step that needs their input or a credential, and when
+   the port is already in use. To see who holds a port: `lsof -nP -iTCP:<port> -sTCP:LISTEN`.
+   Reuse a running server only when `lsof -a -p <pid> -d cwd` shows this worktree and it was
+   started after the commit under review was checked out; otherwise ask the developer to
+   restart it.
+4. **Start the dev server in its own process group**, with its output in a log file, so the
+   group can be stopped as one. Stock macOS has no `setsid`. The state folder is
+   `<git dir>/manual-walkthrough/`, where `<git dir>` is the output of `git rev-parse --git-dir`:
+   it belongs to this worktree, git never tracks it, and it survives a new session.
+
+   ```bash
+   perl -e 'setpgrp(0,0); exec @ARGV or die "exec failed: $!\n"' -- <command> > <state>/dev-server.log 2>&1 &
+   ```
+
+   `<command>` is the project's own command, for example `npm run dev`. `$!` from this line is
+   both the process id and the group id. Confirm with `ps -o pgid= -p <that id>`: the two must
+   be equal. If they differ, stop that one process now (`kill -TERM <that id>`), tell the
+   developer, and ask them to start the server themselves.
+5. **Record the server** in `<state>/server`, one value per line: the group id, the port, and
+   the exact command. Read the URL and port from `dev-server.log`; a startup error there goes to
+   the developer before any walkthrough. A harness background task id may be kept as well, but
+   does not replace the group id, because it does not survive into a new session.
 
 ## Walkthrough
 
@@ -63,9 +80,16 @@ Never turn `skip` into `works`.
 
 After the report, stop only the processes this session started:
 
-1. Read the recorded process group id from the id file.
-2. Stop the whole group: `kill -TERM -<pgid>`.
-3. Confirm the port is free.
-4. Remove the id file.
+1. Read the group id, port, and command from `<state>/server`. With no file, there is nothing
+   to stop.
+2. Check the group before stopping it: `ps -o pid=,pgid=,command= -p <pgid>`. Stop it only when
+   the leader still exists, its group id equals its process id, its command matches the recorded
+   command, and the group differs from the current shell's (`ps -o pgid= -p $$`). Otherwise ask
+   the developer.
+3. Stop the whole group: `kill -TERM -<pgid>`.
+4. Confirm the port is free: `lsof -nP -iTCP:<port> -sTCP:LISTEN` prints nothing. If it lists
+   a process, show it to the developer and ask; do not stop it unasked.
+5. Remove the `<state>` folder.
 
-Do not stop a process this session did not start.
+Do not stop a process this session did not start. A resumed run in a new session finds the
+same `<state>/server` file and follows these steps.
