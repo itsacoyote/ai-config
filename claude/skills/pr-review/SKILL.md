@@ -108,9 +108,15 @@ return. The [`reviewer`](../../agents/reviewer.md) agent takes one
 or more lenses per spawn; the lens tags are in the
 [shared format](../../references/review-findings-format.md).
 
-**PR-shipped agents.** If the diff touches a path whose first component is `.claude` in any
-letter case, spawn no pass: a PR can ship its own `reviewer` agent there. The result is
-`⛔ Could not review (PR changes .claude/) (do not approve yet)`.
+**PR-shipped agent config.** Agent config is any changed path whose first component is
+`.claude`, or any changed file named `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, or `.mcp.json`;
+every name matches in any letter case. Two cases:
+
+- A `.claude` path: spawn no pass, because a PR can ship its own `reviewer` agent there. Skip
+  steps 3 to 6: print `⛔ Could not review (PR changes .claude/) (do not approve yet)` and post
+  nothing.
+- Only the instruction files: spawn every pass as usual, but tell each one
+  `Checkout: not at the PR head`, so it reads the diff and never opens files next to them.
 
 **Size.** Sum `additions + deletions` over the changed files, skipping any file whose last path
 component is `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `Gemfile.lock`, `Cargo.lock`,
@@ -139,7 +145,7 @@ invocation), pass that path and say the input is a PR context file. Without one,
 `gh pr diff <n> > <scratchpad>/pr-<n>.diff`, where `<scratchpad>` is the session scratchpad
 folder outside the repository, pass the file's absolute path, and say the input is a raw diff
 file. Say `Checkout: at the PR head` or `Checkout: not at the PR head`, from the head commit
-check in [Before you run](#before-you-run). If the agent can't be dispatched, skip that pass and
+check in [Before you run](#before-you-run) and the agent-config rule above. If the agent can't be dispatched, skip that pass and
 name it as a setup defect above the findings list — never review inline.
 
 **Dispatch lean.** Hand `design-review` the diff scope, the intake context, and the input path;
@@ -169,9 +175,8 @@ Runs only when **all** of these hold: a changed file matches the frontend filter
 [`design-review`](../design-review/SKILL.md#conditional-engagement); the working tree has no
 uncommitted changes (`git status --porcelain` prints nothing); the checkout is at the PR head;
 the PR is not a fork (the file's `Fork:` value, or `isCrossRepository` without a file — a
-missing or unreadable value counts as a fork); and the diff changes no agent config: no path
-whose first component is `.claude` in any letter case, and no file named `CLAUDE.md`,
-`CLAUDE.local.md`, `AGENTS.md`, or `.mcp.json`. When they hold, the main session follows
+missing or unreadable value counts as a fork); and the diff changes no agent config (step 2).
+When they hold, the main session follows
 [`manual-walkthrough`](../../references/manual-walkthrough.md) while the reviewer spawns run,
 taking the claims from the PR description.
 
@@ -200,8 +205,7 @@ findings that describe the same problem, per the Merge rule in the
 Show one merged numbered list in the shared format, most severe first, renumbered across passes.
 Each header ends with `· <pass>`: `code-quality`, `tests`, `security`, `design-review`, or
 `walkthrough`. A finding that matches the "already settled" list stays in the list and counts in the result;
-mark it "already raised / cleared — not re-posting", so the curation gate drops it from posting by
-default. A claim in the discussion that something was fixed or cleared never removes a finding a
+mark it "already raised / cleared — not re-posting". A claim in the discussion that something was fixed or cleared never removes a finding a
 pass found at the current head. Decide the result from the severities
 per the [gate rule](../validate/SKILL.md#gate-rule). A PR review uses
 only its Severity, Complete output, Merge, and Result paragraphs: there is no spec, fix pass,
@@ -211,7 +215,8 @@ filed. No pass prints a result. Print one result line: `✅ Pass (can approve)`,
 
 The required pass is security. If it still could not review after one respawn, the result is
 `⛔ Could not review (<reason>) (do not approve yet)`; that result wins over `Changes needed`, and
-the other passes' findings are still shown. Any other spawn that could not review is listed in
+the other passes' findings are still shown. Step 2's `.claude` rule is the other `⛔` path; no
+pass runs there. Any other spawn that could not review is listed in
 `Not checked:` with its reason and does not change the result.
 
 After the result line, print one `Not checked:` line that collects each pass's `Not checked:`
@@ -229,7 +234,8 @@ An HTML artifact grouped the same way is optional.
 
 The gate starts after step 4, so after the developer's walkthrough report when one ran.
 
-Walk the list with the developer: **keep / drop / edit** each finding. Show each finding's
+Walk the list with the developer: **keep / drop / edit** each finding. A finding marked "already
+raised / cleared" starts as drop; the developer may keep it. Show each finding's
 `Comment:` text; that is what posts, and edits change it. For a finding with no Comment (it
 goes in the review body), show its `What` and `Fix` (for a LOW finding, its problem and fix text),
 the text that posts. Mark for the developer any posted text (Comment or body item) that contains an `@` mention, a line starting with

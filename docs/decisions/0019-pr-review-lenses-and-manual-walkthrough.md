@@ -60,6 +60,10 @@ own work before a PR is created.
 - `pr-review` no longer runs any spawn with a shell inside a teammate's PR checkout, except
   `design-review`. The main session's setup commands are permission-prompted.
 - A fork PR, or a checkout not at the PR head, gets no walkthrough and `QA: not exercised`.
+- A PR that changes `.claude/` gets no passes and `⛔ Could not review`, because it can ship its own
+  `reviewer` agent. This narrows "all three lenses run on every PR": a shadowed reviewer would
+  otherwise replace the required security pass. A PR that changes only `CLAUDE.md`, `AGENTS.md`,
+  or `.mcp.json` still gets every pass, from the diff only.
 - The 300-line threshold is a starting value, not measured; ai-config-bet's repeat measurement
   can change it.
 - `design-review`'s runtime mode still drives the app and keeps its `Evidence: driven` form.
