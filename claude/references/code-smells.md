@@ -1,6 +1,6 @@
 # Code Smells — the Fowler Baseline
 
-A fixed set of code smells (Fowler, _Refactoring_, ch. 3) used as a review baseline. It applies to every diff, even in a repo that documents no coding standards of its own. Canonical here; `efficiency-review` and `senior-review` link to it rather than restating it.
+A fixed set of code smells (Fowler, _Refactoring_, ch. 3) used as a review baseline. It applies to every diff, even in a repo that documents no coding standards of its own. Canonical here; `senior-review` links to it rather than restating it.
 
 ## Binding rules
 
@@ -27,4 +27,4 @@ Each reads *what it is* → *how to fix*; match against the diff under review:
 
 ## Overlap with the YAGNI/simplification criteria
 
-**Speculative Generality** and **Middle Man** restate ideas the `efficiency-review` criteria already carry ("abstraction with no second user", "redundant indirection") — same finding, and the smell label just names it. Don't double-report: one finding, cite whichever framing fits the fix.
+**Speculative Generality** and **Middle Man** restate ideas the [`senior-review`](../skills/senior-review/SKILL.md#simplification-and-yagni-criteria) criteria already carry ("abstraction with no second user", "redundant indirection") — same finding, and the smell label just names it. Don't double-report: one finding, cite whichever framing fits the fix.

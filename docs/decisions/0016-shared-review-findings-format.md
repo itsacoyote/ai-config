@@ -4,6 +4,9 @@ Date: 2026-12-07
 
 Status: Accepted
 
+Amended by: [ADR 0018](0018-one-reviewer-agent-single-pass-validate.md) — removes INFO, the
+closing block, and the combining rules; adds the `Evidence:` line.
+
 Tracking: beads epic for branch `feat/review-findings-format`
 
 ## Context

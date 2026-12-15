@@ -13,7 +13,7 @@ a `Makefile`, or its language toolchain. Run them **after each implementation ta
 to the end of a feature.
 
 These are not the same as the judgment review in [`validate`](../validate/SKILL.md)
-(`senior-review` + `qa-review`). Those are slow, expensive, end-of-feature, and need a human
+(the `reviewer` and `qa-review` agents). Those are slow, expensive, end-of-feature, and need a human
 or an agent to reason. **Project-checks are cheap, mechanical, and run constantly** — they're
 the fast green-tree gate that keeps every task landing clean so the expensive review isn't
 wasted on lint noise.
@@ -34,7 +34,7 @@ wasted on lint noise.
 
 - The project defines **no** matching checks — skip gracefully, don't invent commands or
   install tooling. Report "no project checks found" and move on.
-- As a substitute for `senior-review` / `qa-review` — green checks don't mean correct or
+- As a substitute for the `validate` review agents — green checks don't mean correct or
   well-tested. This gate is necessary, not sufficient.
 
 ## Step 1 — Discover and run the checks

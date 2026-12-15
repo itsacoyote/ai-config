@@ -10,6 +10,7 @@ Dependency and secrets findings are ordinary findings in the same numbered list,
 severity with the rest. They have no separate section.
 
 - Dependency: `What` names the package, version, and CVE. `Fix` names the version to upgrade to.
+  For a LOW finding, the one-line problem text names them.
 - Secrets: `What` names the kind of secret. Never print the secret value. `Fix` says to rotate
   it, remove it from source, and check the commit history.
 
@@ -20,8 +21,8 @@ blocking (CRITICAL, HIGH, MEDIUM) findings. Never apply a patch in a review.
 
 ## Confidence
 
-Confidence is part of `Impact`. State it in words when it is not high: what you could not
-trace, and why the finding may be a false positive.
+Confidence is part of `Impact` (for a LOW finding, of the problem text). State it in words
+when it is not high: what you could not trace, and why the finding may be a false positive.
 
 | Confidence | When to use |
 | ---------- | ----------- |
@@ -31,5 +32,5 @@ trace, and why the finding may be a false positive.
 
 ## Scope and coverage
 
-Name what was not scanned in `Not checked` in the closing block. This is a static scan. It
-cannot find all runtime vulnerabilities.
+This is a static scan. It cannot find all runtime vulnerabilities. Name what was not scanned
+in the last line, `Not checked:`.

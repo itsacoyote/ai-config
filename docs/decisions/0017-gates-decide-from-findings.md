@@ -2,7 +2,7 @@
 
 Date: 2026-12-09
 
-Status: Accepted
+Status: Superseded by [ADR 0018](0018-one-reviewer-agent-single-pass-validate.md)
 
 Tracking: beads epic for branch `fix/ponytail-result-line`
 

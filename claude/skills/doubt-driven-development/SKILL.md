@@ -105,9 +105,9 @@ CONTRACT: <paste contract>
 
 **Pass ARTIFACT + CONTRACT only. Do NOT pass the CLAIM.** Handing the reviewer your conclusion biases it toward agreement. The reviewer must independently determine whether the artifact satisfies the contract.
 
-In Claude Code, spawn the reviewer with the `Agent` tool — a subagent starts with **isolated context by design**, which is exactly what a fresh-context reviewer needs. Reach for a general-purpose subagent (`general-purpose`, or `Explore` for a read-only codebase check) and hand it the adversarial prompt above. For domain-heavy artifacts you can route instead to a matching review agent — `senior-review` for engineering quality, `qa-review` for test coverage — as long as you pass the adversarial framing.
+In Claude Code, spawn the reviewer with the `Agent` tool — a subagent starts with **isolated context by design**, which is exactly what a fresh-context reviewer needs. Reach for a general-purpose subagent (`general-purpose`, or `Explore` for a read-only codebase check) and hand it the adversarial prompt above. The `reviewer` agent fits only an artifact that is a committed diff with an input file written by `review-input.sh`; a pasted artifact and contract go to `general-purpose`, because `reviewer` reads the input file.
 
-**The adversarial prompt above takes precedence over a reviewer's default response shape.** A review agent like `senior-review` is written to produce a balanced findings report; doubt-driven needs issues-only output. Paste the adversarial prompt verbatim into the invocation so it overrides the agent's default shape. If that can't be steered cleanly, fall back to a generic `general-purpose` subagent with the adversarial prompt.
+**The adversarial prompt above takes precedence over a reviewer's default response shape.** A review agent like `qa-review` is written to produce a balanced findings report; doubt-driven needs issues-only output. Paste the adversarial prompt verbatim into the invocation so it overrides the agent's default shape. If that can't be steered cleanly, fall back to a generic `general-purpose` subagent with the adversarial prompt.
 
 #### Cross-model escalation
 
@@ -222,7 +222,7 @@ If 3 cycles is "obviously insufficient" because the artifact is large: the artif
 
 ## Interaction with Other Skills
 
-- **`senior-review` / `qa-review` / `/review`**: complementary. `/review` (and the `senior-review`/`qa-review` agents at the Validate step) is a verdict on a finished artifact; doubt-driven is in-flight per-decision, while course-correction is still cheap. Use both.
+- **`senior-review` / `qa-review` / `/review`**: complementary. `/review` (and the `reviewer` and `qa-review` agents at the Validate step) is a verdict on a finished artifact; doubt-driven is in-flight per-decision, while course-correction is still cheap. Use both.
 - **`web-search`**: verifies _facts about external libraries and APIs_ against official docs. Doubt-driven verifies _your reasoning about the artifact_. `web-search` checks the API exists; doubt-driven checks you used it correctly under the contract.
 - **`writing-tests`**: a failing test is doubt made concrete — a disproof attempt. When a behavioral claim can be expressed as a test, that failing test _is_ the doubt step for it.
 - **`debugging-and-error-recovery`**: when the reviewer surfaces a real failure mode, drop into the debugging skill to localize and fix.

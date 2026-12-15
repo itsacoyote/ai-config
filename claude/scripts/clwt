@@ -1318,7 +1318,7 @@ write_pr_context() {
 # branch. Claude ranks a project subagent (.claude/agents/<name>.md) ABOVE a
 # personal one of the same name — the opposite of its skill precedence — so a
 # pull request shipping .claude/agents/pr-security.md (or qa-review,
-# senior-review, pr-context, pr-tests, design-review) would silently replace
+# reviewer, pr-context, pr-tests, design-review) would silently replace
 # that pass of the auto-started /pr-review; a shipped .claude/settings.json,
 # command, or skill is the same class of risk.
 #
