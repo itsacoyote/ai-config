@@ -36,8 +36,8 @@ One `Evidence:` line, in one of two forms:
 - `Evidence: <shell command>`: a command the agent ran (a suite, a script). It exits non-zero
   while the problem exists and zero once it is fixed: a test or a suite, not a search. A fix is
   confirmed by running it again.
-- `Evidence: driven — <what was done>`: the agent drove the running app. A fix is confirmed by
-  spawning the same agent again with only those findings.
+- `Evidence: driven — <what was done>`: `design-review` drove the running app. A fix is confirmed
+  by spawning `design-review` again with only those findings.
 
 ## Re-check and agent extras
 
@@ -47,7 +47,7 @@ finding given: `- <location> <first sentence of What> — <answer>`. The answer 
 line. New problems found in the fix diff follow the list as normal findings.
 
 An agent may add its own lines between the findings and the last line: `qa-review` prints
-`Suites:`, `E2E:`, and `QA:`; `plan-review` prints `Re-Define:`. Extras never replace a field.
+`Suites:` and `E2E:`; `plan-review` prints `Re-Define:`. Extras never replace a field.
 
 ## Last line
 
