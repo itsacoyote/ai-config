@@ -7,7 +7,7 @@ anything. So a subagent **never hangs and never asks**: it finishes its turn wit
 statuses below, and the orchestrator (the only party that talks to the human) decides what
 happens next.
 
-This is the protocol for work subagents: `implementer`, `pr-context`, and the research lens
+This is the protocol for work subagents: `implementer` and the research lens
 agents. Review agents follow [`review-findings-format.md`](review-findings-format.md) and
 print no `STATUS:` line.
 

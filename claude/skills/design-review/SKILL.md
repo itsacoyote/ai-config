@@ -129,7 +129,7 @@ This skill **reports findings; it never edits, commits, or pushes code.** Runnin
 - [`claude/references/accessibility-checklist.md`](../../references/accessibility-checklist.md) — baseline WCAG 2.1 AA bar
 - [`claude/references/performance-checklist.md`](../../references/performance-checklist.md) — frontend performance checks
 - `browser-testing-with-devtools` — drives the running app for runtime mode via the Chrome DevTools MCP (preferred); Playwright is used as a fallback when the Chrome MCP isn't configured
-- `qa-review` — the testing half (test coverage / e2e evidence); design-review is the frontend/UX/a11y lens, not a test-coverage check
+- `qa-review` — the testing half (test coverage and quality); design-review is the frontend/UX/a11y lens, not a test-coverage check
 - `impeccable` — authors design direction and visual craft; design-review audits, it doesn't create
 
 ## Non-negotiables
