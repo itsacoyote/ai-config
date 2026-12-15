@@ -75,7 +75,7 @@ Coverage is a flashlight, not a goal. Use it to find untested branches, not to c
 
 Applies only when the [`reviewer`](../../agents/reviewer.md) agent runs this skill as the tests lens. Everything else on this page is for writing tests. Outside the lens, for example under `qa-review`, which runs suites, ignore this section's no-run rule.
 
-The `reviewer` agent's Scope section holds the input file shapes. As the lens you read the change, and you run no command, edit nothing, and write no test.
+The `reviewer` agent's Gate step 3 holds the input file shapes. As the lens you read the change, and you run no command, edit nothing, and write no test.
 
 Check, for the change only:
 

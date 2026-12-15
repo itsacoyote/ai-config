@@ -72,7 +72,7 @@ Skills marked **`/cmd`** are invoked explicitly by you (`/name`); the rest load 
 
 | Skill | |
 |-------|--|
-| `pr-review` `/cmd` | Comprehensive, multi-lens, comment-only review of *someone else's* PR (reviewer lenses for code quality, tests, and security, plus `design-review` for frontend diffs; for a frontend PR it ends with a manual walkthrough you run and report on); curate findings, then post as one COMMENT review — never approves, requests changes, merges, or edits. Re-runs (`/cmd <pr-number> [deep\|light]`) auto-detect as follow-ups: skip already-raised findings, report each prior thread's fate (outdated / replied / still-stands); every Nth run or `deep` forces a full deep re-check |
+| `pr-review` `/cmd` | Comprehensive, multi-lens, comment-only review of *someone else's* PR (reviewer lenses for code quality, tests, and security, plus `design-review` for frontend diffs; for a frontend PR it gives you a manual walkthrough while the reviewers run, and you report on it); curate findings, then post as one COMMENT review — never approves, requests changes, merges, or edits. Re-runs (`/cmd <pr-number> [deep\|light]`) auto-detect as follow-ups: skip already-raised findings, report each prior thread's fate (outdated / replied / still-stands); every Nth run or `deep` forces a full deep re-check |
 | `plan-review` | Staff-engineer design review of the spec + plan *before* implementation (Plan → Implement gate) — approach, decomposition, interfaces, reuse, risk, spec-alignment, sequencing; the pre-build mirror of `validate` |
 | `senior-review` | Code-quality lens — completeness, correctness, coherence, YAGNI, simplification; run by the `reviewer` agent (security is the separate `security-scan` lens) |
 | `design-review` | Frontend/UX/a11y review — component reuse, design-system correctness, architecture, state/data flow, UX, accessibility; conditional (frontend diffs only), used in both `validate` and `pr-review` |
@@ -134,7 +134,7 @@ Thin wrappers that run a review skill in an **isolated context** — the value i
 | Agent | |
 |-------|--|
 | `plan-review` | Runs the `plan-review` skill; staff-engineer design review of the spec + plan before implementation — returns findings in the shared format, never writes code or edits the plan |
-| `reviewer` | Shell-less (Read, Grep, Glob) review agent; runs one lens per spawn (`senior-review` or `security-scan`) over the review input file — returns findings, never edits code |
+| `reviewer` | Shell-less (Read, Grep, Glob) review agent; runs one or more lenses per spawn (`senior-review`, `writing-tests`, `security-scan`) over the review input file — returns findings, never edits code |
 | `design-review` | Runs the `design-review` skill; the conditional frontend/UX/a11y pass for `validate` and `pr-review` — returns findings, never edits code |
 | `qa-review` | Runs the `qa-review` skill; audits test coverage and quality and runs the existing suites; does not drive the app — reports only, edits no code and makes no commit |
 | `implementer` | Implements one planned task in isolation (spawned by `autorun`); commits and returns a status — doesn't review or push |
