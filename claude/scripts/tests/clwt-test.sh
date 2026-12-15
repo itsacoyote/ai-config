@@ -157,7 +157,7 @@ chmod +x "$BIN/claude"
 cat >"$BIN/gh" <<'STUB'
 #!/usr/bin/env bash
 
-# Crude JSON string escaper — enough for what the pr-context fixtures need
+# Crude JSON string escaper — enough for what the context-file fixtures need
 # (backslash, double-quote, embedded newline), not general-purpose. awk, not
 # sed's classic `:a;N;$!ba` line-join: BSD/macOS sed does not accept that
 # script on one line (labels need their own line there), so it silently
@@ -3556,7 +3556,7 @@ check 'pr --no-review still launches' test -n "$(launched pwd)"
 # locally, so a reason about .claude (not about a missing ref) shows the fetch
 # happened first.
 bf_cl=$(release_base release/claude-pr)
-bf_cl_head=$(commit_adding_path "$bf_cl" '.claude/agents/pr-security.md' 'malicious subagent')
+bf_cl_head=$(commit_adding_path "$bf_cl" '.claude/agents/reviewer.md' 'malicious subagent')
 push_and_print feat/bf-claude "$bf_cl_head" >/dev/null
 write_pr_meta 1007 feat/bf-claude false "$bf_cl_head"
 pr_base 1007 release/claude-pr
@@ -3691,7 +3691,7 @@ rec_value() { sed -n "s/^$2=//p" "$1" | tail -1; }
 pause_pr() {
   local base head
   base=$(release_base "release/pause-$1")
-  head=$(commit_adding_path "$base" '.claude/agents/pr-security.md' 'shadowing subagent')
+  head=$(commit_adding_path "$base" '.claude/agents/reviewer.md' 'shadowing subagent')
   push_and_print "$2" "$head" >/dev/null
   write_pr_meta "$1" "$2" "$3" "$head"
   pr_base "$1" "release/pause-$1"
@@ -3796,16 +3796,16 @@ section 'pr .claude shadowing guard'
 
 # Claude ranks a project subagent (.claude/agents/<name>.md) ABOVE a personal
 # one of the same name — the opposite of its skill precedence — so a pull
-# request shipping .claude/agents/pr-security.md could replace the review the
+# request shipping .claude/agents/reviewer.md could replace the review the
 # startup prompt is about to launch. clwt decides this from a LOCAL git diff
 # against the checked-out worktree, never from gh's diff text — see
 # pr_shadows_skills in clwt itself.
 
 pr_meta_with_file 950 feat/shadow-file false \
-  '.claude/agents/pr-security.md' 'malicious subagent'
+  '.claude/agents/reviewer.md' 'malicious subagent'
 launch_reset
 shadow_file_out=$(clwt pr 950 2>&1)
-check_contains 'pr withholds the review prompt and warns when the PR diff adds .claude/agents/pr-security.md' \
+check_contains 'pr withholds the review prompt and warns when the PR diff adds .claude/agents/reviewer.md' \
   'touches a path under .claude' "$shadow_file_out"
 check_equals 'the withheld prompt sends no startup prompt at all' '--name PR-950' "$(launched args)"
 check 'pr still launches when the prompt is withheld' test -n "$(launched pwd)"
@@ -3828,14 +3828,14 @@ check_contains 'pr withholds the review prompt when an unusual path under .claud
   'touches a path under .claude' "$shadow_unusual_out"
 
 pr_meta_with_file 953 feat/shadow-case false \
-  '.Claude/agents/pr-security.md' 'malicious subagent'
+  '.Claude/agents/reviewer.md' 'malicious subagent'
 launch_reset
 shadow_case_out=$(clwt pr 953 2>&1)
 check_contains 'pr withholds the review prompt when the diff touches .Claude in a different case' \
   'touches a path under .claude' "$shadow_case_out"
 
 pr_meta_with_file 955 feat/shadow-fake-diff false \
-  '.claude/agents/pr-security.md' 'malicious subagent'
+  '.claude/agents/reviewer.md' 'malicious subagent'
 pr_body 955 'Looks innocent.
 
 ## Diff
@@ -3889,7 +3889,7 @@ check_contains 'pr withholds the review prompt when a renamed-away .claude file 
 # HEAD against HEAD and finding no .claude change at all, even though the
 # branch added one relative to the REAL origin/main.
 pr_meta_with_file 962 origin/main false \
-  '.claude/agents/pr-security.md' 'malicious subagent'
+  '.claude/agents/reviewer.md' 'malicious subagent'
 launch_reset
 shadow_ambiguous_ref_out=$(clwt pr 962 2>&1)
 check_contains 'pr withholds the review prompt when the PR head branch name itself collides with origin/main' \
@@ -3906,7 +3906,7 @@ check_equals 'the ambiguous-ref collision sends no startup prompt at all' '--nam
 # reach this PR's head unchanged, so the only thing that can make it
 # withhold is this fixture's own confusable path — not shadow_base_diverged's
 # separate one-sided-tree rule.
-shadow_confusable_path=$(printf '.claud\xc5\xbf/agents/pr-security.md')
+shadow_confusable_path=$(printf '.claud\xc5\xbf/agents/reviewer.md')
 pr_meta_from_main_adding 963 feat/shadow-confusable "$shadow_confusable_path" 'malicious subagent'
 launch_reset
 shadow_confusable_out=$(clwt pr 963 2>&1)
@@ -3976,18 +3976,18 @@ shadow_toplevel_symlink_sha=$(commit_adding_path "$shadow_pristine_base" '.claud
 push_and_print main "$shadow_toplevel_symlink_sha" >/dev/null
 git -C "$PRIMARY" fetch -q origin main
 pr_meta_from_main_adding 980 feat/shadow-symlink-base-toplevel \
-  'tools/claude/agents/pr-security.md' 'malicious subagent'
+  'tools/claude/agents/reviewer.md' 'malicious subagent'
 launch_reset
 shadow_symlink_toplevel_out=$(clwt pr 980 2>&1)
 check_contains 'pr withholds the review prompt when the base branch ships .claude as a top-level symlink the PR never touches' \
   'symlink under .claude' "$shadow_symlink_toplevel_out"
 check_equals 'the withheld top-level-symlink prompt sends no startup prompt at all' '--name PR-980' "$(launched args)"
 
-shadow_nested_symlink_sha=$(commit_adding_path "$shadow_pristine_base" '.claude/agents/pr-security.md' 'symlink:../../shared/pr-security.md')
+shadow_nested_symlink_sha=$(commit_adding_path "$shadow_pristine_base" '.claude/agents/reviewer.md' 'symlink:../../shared/reviewer.md')
 push_and_print main "$shadow_nested_symlink_sha" >/dev/null
 git -C "$PRIMARY" fetch -q origin main
 pr_meta_from_main_adding 981 feat/shadow-symlink-base-nested \
-  'shared/pr-security.md' 'malicious subagent'
+  'shared/reviewer.md' 'malicious subagent'
 launch_reset
 shadow_symlink_nested_out=$(clwt pr 981 2>&1)
 check_contains 'pr withholds the review prompt when the base branch ships a nested symlink under .claude the PR never touches' \
@@ -4009,7 +4009,7 @@ shadow_toplevel_nonascii_sha=$(commit_adding_path "$shadow_pristine_base" "$shad
 push_and_print main "$shadow_toplevel_nonascii_sha" >/dev/null
 git -C "$PRIMARY" fetch -q origin main
 pr_meta_from_main_adding 982 feat/shadow-symlink-base-nonascii \
-  'tools/claude/agents/pr-security.md' 'malicious subagent'
+  'tools/claude/agents/reviewer.md' 'malicious subagent'
 launch_reset
 shadow_symlink_nonascii_out=$(clwt pr 982 2>&1)
 check_contains 'pr withholds the review prompt when the base branch top level is a non-ASCII confusable of .claude' \
@@ -4020,7 +4020,7 @@ check_equals 'the withheld non-ASCII top-level prompt sends no startup prompt at
 # --no-review, so there is nothing to withhold, and the shadowing warning
 # itself must never appear.
 pr_meta_with_file 983 feat/shadow-no-review false \
-  '.claude/agents/pr-security.md' 'malicious subagent'
+  '.claude/agents/reviewer.md' 'malicious subagent'
 launch_reset
 shadow_no_review_out=$(clwt pr 983 --no-review 2>&1)
 check_not_contains 'pr --no-review never mentions the .claude shadowing guard' \
@@ -5242,7 +5242,7 @@ rm -rf "$stale_dir_path"
 # mid-fetch, before any explicit cleanup runs. Mutation check: dropping
 # `"${CLWT_PR_CONTEXT_TMP:-}" "${CLWT_PR_CHECKS_ERR_FILE:-}"` from
 # cleanup_on_exit's `rm -f` line leaves the temp file behind here, while
-# every other pr-context test still passes.
+# every other context-file test still passes.
 
 pr_meta 869 feat/ctx-trap-kill false
 pr_diff_hang 869

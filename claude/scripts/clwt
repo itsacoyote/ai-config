@@ -104,7 +104,7 @@ request's own checked-out diff touches the top-level `.claude` directory
 relative to its merge base with the base branch: Claude ranks a project
 subagent (`.claude/agents/<name>.md`) ABOVE a personal one of the same name —
 the opposite of its skill precedence — so a pull request shipping
-`.claude/agents/pr-security.md` could otherwise replace that pass of the
+`.claude/agents/reviewer.md` could otherwise replace that pass of the
 review the prompt is about to start. It still launches either way.
 
 It also withholds the prompt when the PR's checked-out `.claude` tree is
@@ -1317,8 +1317,8 @@ write_pr_context() {
 # top-level .claude directory, relative to its merge base with the base
 # branch. Claude ranks a project subagent (.claude/agents/<name>.md) ABOVE a
 # personal one of the same name — the opposite of its skill precedence — so a
-# pull request shipping .claude/agents/pr-security.md (or qa-review,
-# reviewer, pr-context, pr-tests, design-review) would silently replace
+# pull request shipping .claude/agents/reviewer.md (or qa-review,
+# design-review) would silently replace
 # that pass of the auto-started /pr-review; a shipped .claude/settings.json,
 # command, or skill is the same class of risk.
 #
@@ -1447,7 +1447,7 @@ shadow_base_diverged() {
 # <commit-ish> is itself a symlink, or has one anywhere beneath it. Catches
 # what neither the diff scan in pr_shadows_skills nor shadow_base_diverged
 # can: a symlink the base branch already ships (".claude -> tools/claude", or
-# a nested ".claude/agents/pr-security.md -> ../../shared/pr-security.md")
+# a nested ".claude/agents/reviewer.md -> ../../shared/reviewer.md")
 # whose own top-level object id the pull request never changes, because it
 # only edits content at the symlink's TARGET path elsewhere in the tree.
 #

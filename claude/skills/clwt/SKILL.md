@@ -97,7 +97,7 @@ the prompt and warns. When the review is withheld for any reason and stdin and s
 both terminals, `clwt pr` waits for Enter before launching (Ctrl-D continues, Ctrl-C
 cancels). Claude ranks a project subagent
 (`.claude/agents/<name>.md`) ABOVE a personal one of the same name — the opposite of its
-skill precedence — so a PR shipping its own `.claude/agents/pr-security.md` (or any other
+skill precedence — so a PR shipping its own `.claude/agents/reviewer.md` (or any other
 pass's subagent) could otherwise replace that pass of the review silently. `clwt pr`
 withholds the startup prompt (warning, not refusing to launch) when the PR's diff touches
 the top-level `.claude` directory, failing closed on a symlinked entry, a non-ASCII
