@@ -16,7 +16,7 @@ The reference relies on these caller preconditions (each caller owns its `QA:` w
 
 - The working tree is clean and on the commit under review.
 - In `pr-review` only, also: the PR is not a fork, the checkout is at the PR head, and the diff
-  changes no agent config (see `pr-review` step 3 for the list).
+  changes no agent config (see `pr-review` step 2 for the list).
 - The developer is present to answer questions and walk the steps.
 
 ## Prepare
