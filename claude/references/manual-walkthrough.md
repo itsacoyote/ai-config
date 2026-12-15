@@ -32,27 +32,32 @@ The reference relies on these caller preconditions:
    lockfile, Makefile, `.env*`, dev-server config, and the README or other doc the command was
    read from. The list is not exhaustive. A same-repo PR is not trusted by default.
 3. **Ask the developer first** before any step that needs their input or a credential, and when
-   the port is already in use. To see who holds a port: `lsof -nP -iTCP:<port> -sTCP:LISTEN`.
-   Reuse a running server only when `lsof -a -p <pid> -d cwd` shows this worktree and it was
-   started after the commit under review was checked out; otherwise ask the developer to
-   restart it.
+   the expected port is already in use. Take the expected port from the project's dev-server
+   config or README before starting. To see who holds it: `lsof -nP -iTCP:<port> -sTCP:LISTEN`.
+   Reuse a running server only when `lsof -a -p <pid> -d cwd` shows this worktree and its start
+   time (`ps -o lstart= -p <pid>`) is later than the checkout of the commit under review
+   (`git reflog -1 --date=iso HEAD`); otherwise ask the developer to restart it.
 4. **Start the dev server in its own process group**, with its output in a log file, so the
-   group can be stopped as one. Stock macOS has no `setsid`. The state folder is
-   `<git dir>/manual-walkthrough/`, where `<git dir>` is the output of `git rev-parse --git-dir`:
-   it belongs to this worktree, git never tracks it, and it survives a new session.
+   group can be stopped as one. Stock macOS has no `setsid`. `<state>` is
+   `<git dir>/manual-walkthrough`, where `<git dir>` is the output of `git rev-parse --git-dir`:
+   it belongs to this worktree, git never tracks it, and it survives a new session. Create it
+   first with `mkdir -p <state>`, then start the server and print its id in the same call:
 
    ```bash
-   perl -e 'setpgrp(0,0); exec @ARGV or die "exec failed: $!\n"' -- <command> > <state>/dev-server.log 2>&1 &
+   perl -e 'setpgrp(0,0); exec @ARGV or die "exec failed: $!\n"' -- <command> > <state>/dev-server.log 2>&1 & echo $!
    ```
 
-   `<command>` is the project's own command, for example `npm run dev`. `$!` from this line is
-   both the process id and the group id. Confirm with `ps -o pgid= -p <that id>`: the two must
-   be equal. If they differ, stop that one process now (`kill -TERM <that id>`), tell the
-   developer, and ask them to start the server themselves.
+   `<command>` is the project's own command, for example `npm run dev`. The printed id is both
+   the process id and the group id. Each tool call gets a new shell, so check it in a separate,
+   later call: `ps -o pgid= -p <id>` must print the same id. If it differs, stop that one
+   process (`kill -TERM <id>`), tell the developer, and ask them to start the server
+   themselves. If it prints nothing, the start failed: show the developer `dev-server.log`.
 5. **Record the server** in `<state>/server`, one value per line: the group id, the port, and
-   the exact command. Read the URL and port from `dev-server.log`; a startup error there goes to
-   the developer before any walkthrough. A harness background task id may be kept as well, but
-   does not replace the group id, because it does not survive into a new session.
+   the exact command. Read the URL and port from `dev-server.log`; if the port differs from the
+   expected one (some servers move to the next free port on their own), tell the developer. A
+   startup error in the log goes to the developer before any walkthrough. A harness background
+   task id may be kept as well, but does not replace the group id, because it does not survive
+   into a new session.
 
 ## Walkthrough
 
@@ -83,8 +88,9 @@ After the report, stop only the processes this session started:
 1. Read the group id, port, and command from `<state>/server`. With no file, there is nothing
    to stop.
 2. Check the group before stopping it: `ps -o pid=,pgid=,command= -p <pgid>`. Stop it only when
-   the leader still exists, its group id equals its process id, its command matches the recorded
-   command, and the group differs from the current shell's (`ps -o pgid= -p $$`). Otherwise ask
+   the leader still exists, its group id equals its process id, its command line ends with the
+   recorded command's arguments (an interpreter may appear in front, as in
+   `node …/npm run dev`), and the group differs from the current shell's (`ps -o pgid= -p $$`). Otherwise ask
    the developer.
 3. Stop the whole group: `kill -TERM -<pgid>`.
 4. Confirm the port is free: `lsof -nP -iTCP:<port> -sTCP:LISTEN` prints nothing. If it lists
