@@ -14,7 +14,7 @@ Good tests catch regressions and document intended behavior. They test **what** 
 - Adding tests for new code or a new feature
 - Writing a regression test after fixing a bug (see `debugging-and-error-recovery`)
 - Changing behavior that existing tests cover (update the tests with the change)
-- Reviewing whether a test is actually good
+- Reviewing whether a test is actually good, or reviewing a change's tests as a reviewer lens (see [Reviewing a change (tests lens)](#reviewing-a-change-tests-lens))
 
 **When NOT to use:** Throwaway spikes/prototypes you'll delete, or third-party/generated code you don't own. Match test rigor to the blast radius — a payment path earns more than an internal one-off script.
 
@@ -70,6 +70,26 @@ For non-trivial or correctness-critical logic, write the failing test first (red
 ## Coverage
 
 Coverage is a flashlight, not a goal. Use it to find untested branches, not to chase 100%. Meaningful assertions on the paths that matter beat high coverage with weak assertions.
+
+## Reviewing a change (tests lens)
+
+Applies only when the [`reviewer`](../../agents/reviewer.md) agent runs this skill as the tests lens. Everything else on this page is for writing tests. Outside the lens, for example under `qa-review`, which runs suites, ignore this section's no-run rule.
+
+The `reviewer` agent's Scope section holds the input file shapes. As the lens you read the change, and you run no command, edit nothing, and write no test.
+
+Check, for the change only:
+
+- **Coverage of the change.** Each changed or added behavior has a test. Judge the cases against [Cover the Cases That Matter](#cover-the-cases-that-matter). A bug fix needs a test that fails without the fix ([Write a Regression Test for Every Bug](#write-a-regression-test-for-every-bug)).
+- **Meaningfulness.** Tests assert observable behavior ([Test Behavior, Not Implementation](#test-behavior-not-implementation)). Flag a test that would still pass if the code under test were deleted or gutted, including tests that mock the logic under test.
+- **What the diff leaves untested.** New branches, error paths, and changed behavior whose existing tests were not updated.
+- **Scope.** Judge the tests the diff touches and the coverage of the behavior it changes. Do not audit the whole suite. Read other files only to judge whether a changed behavior is exercised.
+
+Output follows [`review-findings-format.md`](../../references/review-findings-format.md):
+
+- Describe a missing or weak test in the finding's `Fix:` (and `Comment:` in a PR review). Do not write it.
+- A missing-test finding points at the untested source line the test should exercise.
+- Print no `Evidence:` line, because this lens runs nothing.
+- A docs-only or test-free change gets `Not checked:` with the reason.
 
 ## Common Rationalizations
 
