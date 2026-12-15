@@ -28,6 +28,9 @@ runs them after Define.
   `reviewer` and `design-review` for a task labelled `risk:review-per-task`, and the agents
   `validate` spawns at the end — subagents can't spawn subagents.
 - **Two human gates only:** Define (already done) and the **PR review** at the end.
+  A frontend change adds one developer wait inside `validate`: the report on the
+  [manual walkthrough](../../references/manual-walkthrough.md). It is not an exception-stop;
+  `skip` and `broken` are handled inside `validate`. A change with no frontend file does not pause.
   Everything between is autonomous reasoning + *supervised execution* (you approve permission
   prompts) + exception-stops. Keep permissions **on** — a recommended allowlist keeps the
   prompts manageable (see "Permissions").
@@ -51,7 +54,7 @@ runs them after Define.
 3. **Plan review** — run the `plan-review` gate below (autonomous, not a human gate) before
    any code is written.
 4. **Implement** — the loop below, one task at a time.
-5. **Validate** — read and follow [`validate`](../validate/SKILL.md) (the always-run end-of-run review pass).
+5. **Validate** — read and follow [`validate`](../validate/SKILL.md) (the always-run end-of-run review pass). For a frontend change it waits for the walkthrough report before Document starts. The walkthrough never runs in a per-task review.
 6. **Document** — read and follow [`document`](../document/SKILL.md): update docs, write the PR, `gh pr ready`. **Stop here.**
 
 `research`, `validate`, and `document` are `disable-model-invocation` skills — autorun **cannot
@@ -197,7 +200,7 @@ user names models at launch, use those.
 ## Exception stops
 
 An exception-stop is a **safety halt** that hands control back to the human mid-run — distinct
-from the two gates. Stop and surface — don't grind or guess — when:
+from the two gates. The walkthrough wait in `validate` is neither. Stop and surface — don't grind or guess — when:
 
 - `plan-review` returns `Re-Define: yes`, or the review after the third plan revision still has
   a blocking finding (the plan-review gate),

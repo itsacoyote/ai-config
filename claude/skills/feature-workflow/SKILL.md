@@ -18,7 +18,7 @@ This is portable on purpose — it travels with the skills when copied into anot
 | 3 | **Plan** | `planning-and-task-breakdown` skill | File map + dependency-ordered tasks with named tests |
 | 4 | **Implement** | `incremental-implementation` skill (+ `writing-tests`) | The change, built task by task, tests passing, committed |
 | — | *Gate: Plan → Implement* | `plan-review` skill → `plan-review` agent | Plan reviewed before any code; design findings fixed (see below) |
-| 5 | **Validate** | `validate` skill → spawns two `reviewer` agents (code-quality and security lenses) + `qa-review` + `design-review` (conditional, frontend) in one parallel pass | Reviews passed; findings fixed |
+| 5 | **Validate** | `validate` skill → spawns two `reviewer` agents (code-quality and security lenses) + `qa-review` + `design-review` (conditional, frontend) in one parallel pass; a frontend change then gets a manual walkthrough the developer reports on | Reviews passed; findings fixed |
 | 6 | **Document** | `document` skill (+ `create-pr`, `documentation-and-adrs`) | Docs updated, PR description written, PR readied |
 
 ## How to run it
@@ -28,7 +28,7 @@ This is portable on purpose — it travels with the skills when copied into anot
 3. **Plan** — `planning-and-task-breakdown` turns spec + research into a file map and ordered tasks.
    - **Gate (Plan → Implement):** before building, run `plan-review` — a staff-engineer design review of the spec + plan (approach, decomposition, interfaces, reuse, risk, spec-alignment, sequencing). It's the pre-build mirror of Validate's reviewers: it catches design flaws while they're a paragraph, not a diff. The skill spawns the `plan-review` agent in a fresh context; fix what it surfaces (a fundamentally wrong approach goes back to Define), then implement. In manual mode it's surfaced for you to act on; under `autorun` it runs automatically (revise-and-re-review, bounded to 3) and only interrupts you if the whole approach is wrong.
 4. **Implement** — `incremental-implementation` builds the tasks in order, one increment at a time, with optional mid-implement review checkpoints for risky work. A task is reviewed on its own only when it carries `risk:review-per-task`; see `autorun`'s Per-task review.
-5. **Validate** — run `validate` from the main session; it spawns the review agents (two `reviewer` spawns for the code-quality and security lenses, `qa-review`, and `design-review` when the change touches frontend) in one parallel pass, then runs at most two fix passes, each followed by a re-check.
+5. **Validate** — run `validate` from the main session; it spawns the review agents (two `reviewer` spawns for the code-quality and security lenses, `qa-review`, and `design-review` when the change touches frontend) in one parallel pass, then runs at most two fix passes, each followed by a re-check. For a frontend change it ends with a manual walkthrough the developer reports on.
 6. **Document** — `document` audits every doc surface, writes the PR, and readies it.
 
 Each step has a clear entry/exit; advance only when the previous step's output is in hand.
