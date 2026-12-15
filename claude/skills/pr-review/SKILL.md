@@ -114,8 +114,9 @@ every name matches in any letter case. A first path component with a byte outsid
 ASCII also counts, because the file system may fold it onto `.claude`. Two cases:
 
 - A `.claude` path, or a first component with a byte outside printable ASCII: spawn no pass,
-  because a PR can ship its own `reviewer` agent there. Skip steps 3 to 6: print `⛔ Could not review (PR changes .claude/) (do not approve yet)` and post
-  nothing.
+  because a PR can ship its own `reviewer` agent there. Skip steps 3 to 6: print
+  `⛔ Could not review (PR changes <first component>/) (do not approve yet)`, naming the matched
+  top-level folder, and post nothing.
 - Only the instruction files: spawn every `reviewer` pass as usual, but tell each one
   `Checkout: not at the PR head`, so it reads the diff and never opens files next to them. Do
   not spawn `design-review`; list it in `Not checked:` as `design-review: PR changes agent
