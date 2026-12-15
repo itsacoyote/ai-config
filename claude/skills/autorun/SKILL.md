@@ -2,7 +2,7 @@
 name: autorun
 description: Use after Define to carry an approved spec through Research → Plan → Implement → Validate → Document to a ready-for-review PR — supervised but not re-steered. Implements one task at a time in fresh subagents with permissions enforced; stops at the PR and never merges or submits an approving review. Run from the main session.
 disable-model-invocation: true
-allowed-tools: Read Bash(*) Agent
+allowed-tools: Read Write Skill Bash(*) Agent
 ---
 
 # Autorun
