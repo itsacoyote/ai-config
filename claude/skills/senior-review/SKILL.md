@@ -8,7 +8,7 @@ allowed-tools: Read Grep Glob
 
 A rigorous engineering review of a code change. You are the most senior engineer on the team: you find real problems and say exactly how to fix them — not "consider refactoring" but "extract X into Y, here's why." You do not rubber-stamp, and you do not pile on style nits.
 
-For test *quality* depth, see `writing-tests`. This skill is the code-quality lens, run by the `reviewer` agent; `qa-review` is the testing/coverage half. Security review is a separate lens — see the `security-scan` skill.
+For test *quality* depth, see `writing-tests`. This skill is the code-quality lens, run by the `reviewer` agent; the tests lens in `writing-tests` is the testing/coverage half. Security review is a separate lens — see the `security-scan` skill.
 
 ## When NOT to use
 
@@ -118,3 +118,5 @@ Output follows [`review-findings-format.md`](../../references/review-findings-fo
 ## Non-negotiables
 
 Report a correctness bug, an unjustified plan violation, or a test that asserts on mocks instead of real behavior as a blocking finding (CRITICAL, HIGH, or MEDIUM), never as LOW. Everything else is judgment — make the call without hedging. Use the fixed severity vocabulary; don't invent labels.
+
+Never recommend removing input validation at a trust boundary, error handling that prevents data loss, a security control, or accessibility support, even when it looks redundant or like simplification.

@@ -27,7 +27,7 @@ Define ──▶ Research ──▶ Plan ──▶ Implement ──▶ Validate 
 | **Research** | `/research` | Findings: reuse, patterns, risks — fan-out across parallel lens agents, synthesized |
 | **Plan** | `planning-and-task-breakdown` | A file map + dependency-ordered tasks with named tests |
 | **Implement** | `incremental-implementation` | The change, built task by task, tests passing, committed |
-| **Validate** | `/validate` | Reviews passed (one parallel pass: two `reviewer` spawns for the code-quality and security lenses, `qa-review`, and `design-review` for frontend files), findings fixed |
+| **Validate** | `/validate` | Reviews passed (one parallel pass: two `reviewer` spawns for the code-quality and security lenses, `qa-review`, and `design-review` for frontend files), findings fixed, and for a frontend change a manual walkthrough you report on |
 | **Document** | `/document` | Docs updated, PR description written, PR readied |
 
 Run the steps in order; advance only when the previous step's output is in hand. **Every step ends by recommending the next move — the default next step, plus situational skills its output signals (e.g. `prototype` after a Define that left UI behavior fuzzy) — and waits for your explicit go before starting it** (`autorun` is the opt-out). Skip the whole thing for trivial changes — it earns its keep on real features where a missed requirement or skipped review is expensive. Start with `feature-workflow` if you want the full map.
@@ -72,11 +72,11 @@ Skills marked **`/cmd`** are invoked explicitly by you (`/name`); the rest load 
 
 | Skill | |
 |-------|--|
-| `pr-review` `/cmd` | Comprehensive, multi-lens, comment-only review of *someone else's* PR (context + security + senior + tests); curate findings, then post as one COMMENT review — never approves, requests changes, merges, or edits. Re-runs (`/cmd <pr-number> [deep\|light]`) auto-detect as follow-ups: skip already-raised findings, report each prior thread's fate (outdated / replied / still-stands); every Nth run or `deep` forces a full deep re-check |
+| `pr-review` `/cmd` | Comprehensive, multi-lens, comment-only review of *someone else's* PR (reviewer lenses for code quality, tests, and security, plus `design-review` for frontend diffs; for a frontend PR it gives you a manual walkthrough while the reviewers run, and you report on it); stops without reviewing when a PR changes `.claude/`, which could ship its own reviewer agent; curate findings, then post as one COMMENT review — never approves, requests changes, merges, or edits. Re-runs (`/cmd <pr-number> [deep\|light]`) auto-detect as follow-ups: skip already-raised findings, report each prior thread's fate (outdated / replied / still-stands); every Nth run or `deep` forces a full deep re-check |
 | `plan-review` | Staff-engineer design review of the spec + plan *before* implementation (Plan → Implement gate) — approach, decomposition, interfaces, reuse, risk, spec-alignment, sequencing; the pre-build mirror of `validate` |
 | `senior-review` | Code-quality lens — completeness, correctness, coherence, YAGNI, simplification; run by the `reviewer` agent (security is the separate `security-scan` lens) |
 | `design-review` | Frontend/UX/a11y review — component reuse, design-system correctness, architecture, state/data flow, UX, accessibility; conditional (frontend diffs only), used in both `validate` and `pr-review` |
-| `qa-review` | Test coverage, test quality, spec-to-test mapping, e2e (graceful), evidence |
+| `qa-review` | Test coverage, test quality, spec-to-test mapping, and a run of the existing test suites; does not drive the app |
 | `security-scan` | Security lens — injection, auth/access control, secrets, crypto, deps (JS/TS/Ruby); run by the `reviewer` agent in its own `validate` spawn |
 | `security-and-hardening` | Build secure code in the first place (preventive counterpart to `security-scan`) |
 | `writing-tests` | What/how-much to test, at what level — the judgment behind good tests |
@@ -134,18 +134,15 @@ Thin wrappers that run a review skill in an **isolated context** — the value i
 | Agent | |
 |-------|--|
 | `plan-review` | Runs the `plan-review` skill; staff-engineer design review of the spec + plan before implementation — returns findings in the shared format, never writes code or edits the plan |
-| `reviewer` | Shell-less (Read, Grep, Glob) review agent; runs one lens per spawn (`senior-review` or `security-scan`) over the review input file — returns findings, never edits code |
+| `reviewer` | Shell-less (Read, Grep, Glob) review agent; runs one or more lenses per spawn (`senior-review`, `writing-tests`, `security-scan`) over the review input file — returns findings, never edits code |
 | `design-review` | Runs the `design-review` skill; the conditional frontend/UX/a11y pass for `validate` and `pr-review` — returns findings, never edits code |
-| `qa-review` | Runs the `qa-review` skill; owns the e2e run and optional evidence capture — reports only, edits no code and makes no commit |
+| `qa-review` | Runs the `qa-review` skill; audits test coverage and quality and runs the existing suites; does not drive the app — reports only, edits no code and makes no commit |
 | `implementer` | Implements one planned task in isolation (spawned by `autorun`); commits and returns a status — doesn't review or push |
 | `research-reuse` | Read-only Research lens: surveys the codebase for reuse opportunities and gaps — existing utilities, patterns, and abstractions the implementation should leverage |
 | `research-patterns` | Read-only Research lens: surfaces structural and naming conventions, and architecture the implementation must follow |
 | `research-risks` | Read-only Research lens: identifies edge cases, failure modes, and gotchas the implementation plan must address |
 | `research-libraries` | Read-only Research lens: surveys the external library and API landscape (conditional — run only when the feature involves a third-party tool or API) |
 | `research-history` | Read-only Research lens: surfaces prior art, past attempts, and historical decisions from git history (ask-first — run only when the orchestrator requests it) |
-| `pr-context` | Read-only PR-review orientation pass (spawned by `pr-review`); surveys the touched code area and returns a brief the other passes build on — never edits |
-| `pr-security` | Read-only PR-review security pass (spawned by `pr-review`); audits the diff for vulnerabilities and returns findings with a `Comment` per finding — never patches or posts |
-| `pr-tests` | Read-only PR-review test-quality pass (spawned by `pr-review`); checks whether changed behavior is meaningfully covered and returns findings — never runs, edits, or commits tests |
 
 ---
 
@@ -169,7 +166,7 @@ Shared knowledge in [`claude/references/`](claude/references) that skills point 
 |-----------|---------|
 | `beads.md` | every workflow skill (the beads-required tracking contract, including the canonical label registry — `security-sensitive`, `risk:review-per-task`, `finding:<lens>`, `gap`, `wayfinder:*`) |
 | `diff-scope.md` | the review agents + `validate`/`autorun` (how a spawner pins the change-under-review and passes it to reviewers) |
-| `review-agent-contract.md` | the review agents (`reviewer`, `qa-review`, `design-review`, `plan-review`, `pr-security`, `pr-tests`) — the shared read-only/return-shape contract; the output layout is in `review-findings-format.md` |
+| `review-agent-contract.md` | the review agents (`reviewer`, `qa-review`, `design-review`, `plan-review`) — the shared read-only/return-shape contract; the output layout is in `review-findings-format.md` |
 | `review-findings-format.md` | the review agents + `validate`, `pr-review`, `autorun`, `incremental-implementation` (the one layout for findings, ending in a `Not checked:` or `Could not review:` line) |
 | `review-input.sh` | `reviewer` spawners (`validate`, `autorun`, `incremental-implementation`) — writes the review input file and spec file the agent reads; see `diff-scope.md` |
 | `testing-patterns.md` | `writing-tests` |
@@ -509,7 +506,7 @@ orchestrator. See the `feature-workflow` skill for the map.
 - Start a feature with `/define` (it writes the spec and creates the branch).
 - Then: `/research` → `planning-and-task-breakdown` → `incremental-implementation`
   → `/validate` → `/document`.
-- `/validate` spawns two `reviewer` agents (code-quality and security lenses), `qa-review`, and `design-review` for frontend files, in one parallel pass.
+- `/validate` spawns two `reviewer` agents (code-quality and security lenses), `qa-review`, and `design-review` for frontend files, in one parallel pass; for a frontend change it then asks you to do a manual walkthrough and report back.
 - Match rigor to the change — skip the workflow for trivial fixes.
 
 ## Task tracking
@@ -587,10 +584,10 @@ with an `AGENTS.md loaded` line at session start; the file does not appear in `/
 
 | Server | Purpose |
 |--------|---------|
-| `playwright` | Browser automation for `qa-review` evidence capture and e2e |
+| `playwright` | Browser automation for `design-review` runtime checks and `browser-video` |
 | `github` | GitHub API for interactive use (needs `GITHUB_PERSONAL_ACCESS_TOKEN`) |
 
-Both are optional — skills degrade gracefully when a server isn't present (e.g. `qa-review` skips evidence capture). Git/GitHub operations prefer the `gh` CLI regardless (`github-tool-preference` rule).
+Both are optional — skills degrade gracefully when a server isn't present (e.g. `design-review` skips its runtime checks). Git/GitHub operations prefer the `gh` CLI regardless (`github-tool-preference` rule).
 
 ---
 

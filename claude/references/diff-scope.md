@@ -123,8 +123,8 @@ own fence. The diff runs with `--no-ext-diff --no-textconv`.
 - the spec file path, when one exists;
 - for `design-review`, its mode (`validate` and `autorun` use static mode in the parallel spawn).
 
-To confirm findings marked `Evidence: driven`, the orchestrator spawns the agent again with those
-findings. The agent drives only those and answers each in a `Re-check:` list (`fixed | not fixed | cannot confirm from the code`),
+To confirm findings marked `Evidence: driven`, the orchestrator spawns `design-review` again with
+those findings. It drives only those and answers each in a `Re-check:` list (`fixed | not fixed | cannot confirm from the code`),
 then prints `Not checked:`.
 
 The sections below apply only to agents that keep the shell (`qa-review`, `design-review`).

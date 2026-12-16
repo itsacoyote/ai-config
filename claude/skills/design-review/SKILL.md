@@ -36,7 +36,7 @@ Review the scope you're given — prefer the caller-passed diff scope (pinned `<
 This skill supports **two modes**, and the **caller sets the default** — the skill does not decide:
 
 - **`validate`** and **`autorun`** dispatch **static** by default. They dispatch **runtime** only when the developer asked for it.
-- **`pr-review`** dispatches **static** by default — never auto-run an untrusted PR's app; runtime is explicit opt-in only.
+- **`pr-review`** always dispatches **static** — never run an untrusted PR's app; the developer's manual walkthrough covers runtime behavior.
 
 **Runtime mode** drives the running app via a browser MCP — the **Chrome DevTools MCP** (the `browser-testing-with-devtools` skill) preferred, falling back to **Playwright** when the Chrome MCP isn't configured — to evaluate what markup alone can't tell you: real focus order, computed contrast, breakpoint behavior, the accessibility tree, and interaction. Running the app and the browser is **evaluation, not a code change** — it stays within read-only.
 
@@ -129,7 +129,7 @@ This skill **reports findings; it never edits, commits, or pushes code.** Runnin
 - [`claude/references/accessibility-checklist.md`](../../references/accessibility-checklist.md) — baseline WCAG 2.1 AA bar
 - [`claude/references/performance-checklist.md`](../../references/performance-checklist.md) — frontend performance checks
 - `browser-testing-with-devtools` — drives the running app for runtime mode via the Chrome DevTools MCP (preferred); Playwright is used as a fallback when the Chrome MCP isn't configured
-- `qa-review` — the testing half (test coverage / e2e evidence); design-review is the frontend/UX/a11y lens, not a test-coverage check
+- `qa-review` — the testing half (test coverage and quality); design-review is the frontend/UX/a11y lens, not a test-coverage check
 - `impeccable` — authors design direction and visual craft; design-review audits, it doesn't create
 
 ## Non-negotiables

@@ -19,6 +19,10 @@ Under the header, each field is on its own line, in this order: `What:` the prob
 `Impact:` what goes wrong if it is not fixed, `Fix:` the change to make. LOW is one line:
 `N. 🟢 LOW · <location> — <problem>. Fix: <fix>.`
 
+When a dispatch names two or more lenses, the output is one merged list, numbered once, and each
+header ends with ` · <lens>` after the location (`code-quality`, `tests`, `security`); a LOW line
+carries the tag before its dash, as `N. 🟢 LOW · src/a.ts:3 · tests — <problem>. Fix: <fix>.` With one lens there is no tag.
+
 Optional lines go directly under the finding, under a LOW line too, in this order:
 `Evidence:` (see below), then `Comment:`. In a PR review every finding has a `Comment:`. It is
 the text to post. It follows
@@ -32,8 +36,8 @@ One `Evidence:` line, in one of two forms:
 - `Evidence: <shell command>`: a command the agent ran (a suite, a script). It exits non-zero
   while the problem exists and zero once it is fixed: a test or a suite, not a search. A fix is
   confirmed by running it again.
-- `Evidence: driven — <what was done>`: the agent drove the running app. A fix is confirmed by
-  spawning the same agent again with only those findings.
+- `Evidence: driven — <what was done>`: `design-review` drove the running app. A fix is confirmed
+  by spawning `design-review` again with only those findings.
 
 ## Re-check and agent extras
 
@@ -43,13 +47,15 @@ finding given: `- <location> <first sentence of What> — <answer>`. The answer 
 line. New problems found in the fix diff follow the list as normal findings.
 
 An agent may add its own lines between the findings and the last line: `qa-review` prints
-`Suites:`, `E2E:`, and `QA:`; `plan-review` prints `Re-Define:`. Extras never replace a field.
+`Suites:` and `E2E:`; `plan-review` prints `Re-Define:`. Extras never replace a field.
 
 ## Last line
 
 A review ends with `Not checked: <what was not checked> | nothing`. Nothing follows it. No
 findings: the optional summary sentence, then this line. A lens that does not apply is the
-same; put the reason in `Not checked`.
+same; put the reason in `Not checked`. With two or more lenses, each entry starts with its lens
+and every lens that ran is named: `Not checked: code-quality: nothing; tests: callers outside the diff`. A gap every lens shares
+(uncommitted changes, checkout not at the PR head) is repeated under each lens.
 
 When the agent cannot review at all, the whole output is the one line
 `Could not review: <reason>`. Cases: nothing to review (an empty diff, checked before the lens

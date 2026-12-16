@@ -4,6 +4,8 @@ Date: 2026-12-09
 
 Status: Accepted
 
+Amended by: [ADR 0019](0019-pr-review-lenses-and-manual-walkthrough.md) — pr-review runs the reviewer with code-quality, tests, and security lenses; drops pr-context, pr-security, pr-tests, and automated QA driving.
+
 Tracking: beads epic for branch `feat/cleanup`
 
 Supersedes: [ADR 0015](0015-vendor-ponytail-review.md), [ADR 0017](0017-gates-decide-from-findings.md).
