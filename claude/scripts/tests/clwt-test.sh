@@ -3939,7 +3939,6 @@ clwt pr 4004 >/dev/null 2>&1
 check_equals 'pr starts the review in a fork-workflow clone' \
   "$(review_prompt_for 4004 feat-of-fork-nobase)" "$(launched_arg_list | tail -2)"
 fork_cleanup feat/of-fork-nobase
-git -C "$PRIMARY" update-ref -d refs/remotes/upstream/release/of-fork-nobase >/dev/null 2>&1
 
 section 'pr skipped-review pause'
 

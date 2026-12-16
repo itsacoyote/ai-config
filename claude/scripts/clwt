@@ -1112,10 +1112,8 @@ mv_no_target_directory() {
 # under --no-review. Only a gh or git failure returns a status here, via
 # abort_pr_context, for the caller to report and for --no-review to skip.
 #
-# PR_CONTEXT_BASE_REF holds the validated base branch name (below) after a
-# successful return, for the .claude shadowing guard, which needs to know
-# WHICH base branch to diff against — the same one this function already
-# fetched and validated, not a second gh call of its own.
+# PR_CONTEXT_BASE_REF, _BASE_REMOTE, _BASE_OID, and _MERGE_BASE are set after a
+# successful return; finish_pr_context passes them to the .claude guard.
 PR_CONTEXT_BASE_REF=''
 PR_CONTEXT_BASE_REMOTE=''
 PR_CONTEXT_BASE_OID=''
