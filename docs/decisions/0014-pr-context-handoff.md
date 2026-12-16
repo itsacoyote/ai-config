@@ -6,6 +6,8 @@ Status: Accepted
 
 Tracking: beads epic for branch `feat/query-start`
 
+Amended by: [ADR 0021](0021-clwt-local-pr-diff.md) — `clwt pr` fills `## Diff` from a local `git diff`, not `gh pr diff`.
+
 ## Context
 
 `clwt pr`, `cwt pr`, and `pwt pr` check a pull request out into a managed worktree and
