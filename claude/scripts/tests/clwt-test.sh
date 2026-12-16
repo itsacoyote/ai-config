@@ -345,6 +345,13 @@ if [ "$1" = "pr" ] && [ "$2" = "view" ]; then
       fi
       case "$*" in
         *changedFiles*)
+          if [ -f "$CLWT_GH_PRS/$number.view-fails" ]; then
+            cat "$CLWT_GH_PRS/$number.view-fails" >&2
+            exit 1
+          fi
+          if [ -f "$CLWT_GH_PRS/$number.view-stderr" ]; then
+            cat "$CLWT_GH_PRS/$number.view-stderr" >&2
+          fi
           gh_pr_view_context "$number" "$meta"
           exit 0
           ;;
@@ -352,6 +359,10 @@ if [ "$1" = "pr" ] && [ "$2" = "view" ]; then
           # The post-fetch re-check: --json headRefOid --jq '.headRefOid'
           # only. A moved-head fixture overrides the fixture's own recorded
           # head, simulating a push that landed mid-fetch.
+          if [ -f "$CLWT_GH_PRS/$number.recheck-fails" ]; then
+            cat "$CLWT_GH_PRS/$number.recheck-fails" >&2
+            exit 1
+          fi
           moved="$CLWT_GH_PRS/$number.moved-head"
           if [ -f "$moved" ]; then
             cat "$moved"
@@ -510,6 +521,10 @@ if [ "$1" = "api" ]; then
     repos/*/pulls/*/comments)
       number=${last#repos/*/pulls/}
       number=${number%/comments}
+      if [ -f "$CLWT_GH_PRS/$number.api-fails" ]; then
+        cat "$CLWT_GH_PRS/$number.api-fails" >&2
+        exit 1
+      fi
       # Fixture format: an array of PAGES (`[[]]` for one empty page,
       # `[[...],[...]]` for two) — real gh applies --jq to EACH page
       # separately (no --slurp here), so this stub splits on pages with jq
@@ -744,6 +759,14 @@ pr_checks() {
 # cleanup_on_exit registers.
 pr_checks_hang() { : >"$CLWT_GH_PRS/$1.checks-hang"; }
 pr_checks_resume() { : >"$CLWT_GH_PRS/$1.checks-resume"; }
+# pr_view_fails / pr_api_fails / pr_recheck_fails <number> <stderr text> — the
+# combined view, the review-comments api call, or the head re-check view exits
+# 1 after printing the text on stderr. pr_view_stderr prints on stderr but
+# succeeds.
+pr_view_fails() { printf '%s' "$2" >"$CLWT_GH_PRS/$1.view-fails"; }
+pr_api_fails() { printf '%s' "$2" >"$CLWT_GH_PRS/$1.api-fails"; }
+pr_recheck_fails() { printf '%s' "$2" >"$CLWT_GH_PRS/$1.recheck-fails"; }
+pr_view_stderr() { printf '%s' "$2" >"$CLWT_GH_PRS/$1.view-stderr"; }
 pr_diff() { printf '%s' "$2" >"$CLWT_GH_PRS/$1.diff"; }
 pr_diff_fails() { : >"$CLWT_GH_PRS/$1.diff-fails"; }
 # pr_diff_hang <number> — makes the diff stub block (see the gh stub above)
@@ -5194,6 +5217,69 @@ check 'pr leaves no temp context file when gh pr diff fails' \
 check 'pr never launches claude when gh pr diff fails' \
   test -z "$(launched pwd)"
 
+# --- gh's own error text reaches the terminal when a context call fails ----
+
+pr_meta 872 feat/ctx-err-view false
+pr_view_fails 872 'view-marker: HTTP 502'
+launch_reset
+err_view_out=$(clwt pr 872 2>&1)
+check_contains "pr shows gh's error text when the context view fails" \
+  'view-marker: HTTP 502' "$err_view_out"
+
+pr_meta 873 feat/ctx-err-api false
+pr_api_fails 873 'api-marker: HTTP 403'
+launch_reset
+err_api_out=$(clwt pr 873 2>&1)
+check_contains "pr shows gh's error text when the review-comments call fails" \
+  'api-marker: HTTP 403' "$err_api_out"
+
+pr_meta 874 feat/ctx-err-recheck false
+pr_recheck_fails 874 'recheck-marker: HTTP 504'
+launch_reset
+err_recheck_out=$(clwt pr 874 2>&1)
+check_contains "pr shows gh's error text when the head re-check fails" \
+  'recheck-marker: HTTP 504' "$err_recheck_out"
+
+# The capture-file cleanup checks run under --no-review on purpose: in review
+# mode die fires the EXIT trap, which would remove the file even with
+# abort_pr_context's removal missing; --no-review goes on to exec claude, so
+# no trap runs.
+pr_err_files() { find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'clwt-pr-err.*' 2>/dev/null | sort; }
+pr_meta 875 feat/ctx-err-noreview false
+pr_view_fails 875 'noreview-marker: HTTP 500'
+launch_reset
+err_files_before=$(pr_err_files)
+err_noreview_out=$(clwt pr 875 --no-review 2>&1)
+err_files_after=$(pr_err_files)
+check_contains "pr --no-review warns with gh's error text when the context view fails" \
+  'noreview-marker: HTTP 500' "$err_noreview_out"
+check_equals 'pr --no-review leaves no stderr capture file after a failed context fetch' \
+  "$err_files_before" "$err_files_after"
+
+pr_meta 876 feat/ctx-err-escape false
+pr_view_fails 876 "$(printf 'esc-marker \033[31mred\033[0m tail-text')"
+launch_reset
+err_escape_out=$(clwt pr 876 2>&1)
+check_not_contains 'pr removes the escape byte from a failing command'"'"'s error text' \
+  "$(printf '\033')" "$err_escape_out"
+check_contains 'pr keeps the rest of that error text' \
+  'esc-marker [31mred[0m tail-text' "$err_escape_out"
+
+pr_meta 877 feat/ctx-err-quiet false
+pr_view_stderr 877 'quiet-marker: deprecation notice'
+launch_reset
+err_quiet_out=$(clwt pr 877 2>&1)
+check_not_contains 'pr prints no gh stderr when the context view succeeds' \
+  'quiet-marker' "$err_quiet_out"
+
+pr_meta 878 feat/ctx-err-success false
+launch_reset
+err_files_before=$(pr_err_files)
+clwt pr 878 --no-review >/dev/null 2>&1
+err_files_after=$(pr_err_files)
+check_equals 'pr leaves no stderr capture file after a successful run' \
+  "$err_files_before" "$err_files_after"
+
 # --- a stale pr-context.md is removed before a failing retry ----------------
 
 pr_meta 863 feat/ctx-stale false
@@ -5302,13 +5388,13 @@ launch_reset
 # THIS run's file. Snapshotting what already matches before launching, and
 # only accepting a name absent from that snapshot, is what makes this
 # specific to the file clwt just created.
-checks_err_before=$(find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'clwt-pr-checks-err.*' 2>/dev/null)
+checks_err_before=$(find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'clwt-pr-err.*' 2>/dev/null)
 clwt pr 870 >"$TMP/clwt-checks-trap-kill.out" 2>&1 &
 checks_trap_pid=$!
 waited=0
 checks_err_file=''
 while [ "$waited" -lt 100 ]; do
-  checks_err_after=$(find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'clwt-pr-checks-err.*' 2>/dev/null)
+  checks_err_after=$(find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'clwt-pr-err.*' 2>/dev/null)
   checks_err_file=$(comm -13 <(printf '%s\n' "$checks_err_before" | sort) <(printf '%s\n' "$checks_err_after" | sort) | head -1)
   [ -n "$checks_err_file" ] && break
   sleep 0.1

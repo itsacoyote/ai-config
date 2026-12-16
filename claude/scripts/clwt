@@ -26,9 +26,9 @@ warn() { printf '%s: warning: %s\n' "$PROGRAM" "$*" >&2; }
 CLWT_LIST_FILE=''
 CLWT_PR_FETCH_WORKTREE=''
 CLWT_PR_CONTEXT_TMP=''
-CLWT_PR_CHECKS_ERR_FILE=''
+CLWT_PR_ERR_FILE=''
 cleanup_on_exit() {
-  rm -f "${CLWT_LIST_FILE:-}" "${CLWT_PR_CONTEXT_TMP:-}" "${CLWT_PR_CHECKS_ERR_FILE:-}"
+  rm -f "${CLWT_LIST_FILE:-}" "${CLWT_PR_CONTEXT_TMP:-}" "${CLWT_PR_ERR_FILE:-}"
   if [[ -n ${CLWT_PR_FETCH_WORKTREE:-} ]]; then
     git worktree remove --force "$CLWT_PR_FETCH_WORKTREE" >/dev/null 2>&1 || true
     rmdir "$CLWT_PR_FETCH_WORKTREE" >/dev/null 2>&1 || true
@@ -1057,9 +1057,19 @@ render_section() {
 PR_CONTEXT_ERROR=''
 abort_pr_context() {
   PR_CONTEXT_ERROR=$1
-  rm -f "${CLWT_PR_CONTEXT_TMP:-}"
+  rm -f "${CLWT_PR_CONTEXT_TMP:-}" "${CLWT_PR_ERR_FILE:-}"
   CLWT_PR_CONTEXT_TMP=''
+  CLWT_PR_ERR_FILE=''
   return 1
+}
+
+# Control characters (tab and newline stay) are removed because the text comes
+# from gh and carries attacker-influenced content; an escape sequence in it
+# would reach the developer's terminal.
+pr_err_text() {
+  local text
+  text=$(LC_ALL=C tr -d '\000-\010\013-\037\177' <"${CLWT_PR_ERR_FILE:-/dev/null}" 2>/dev/null)
+  printf '%s' "${text:-no output}"
 }
 
 # BSD mv's -h and GNU mv's -T both mean "never treat an existing destination
@@ -1120,6 +1130,8 @@ write_pr_context() {
   tmp=$(mktemp "$folder/.pr-context.XXXXXX") ||
     abort_pr_context "cannot create a temp file for pull request #$number's context" || return 1
   CLWT_PR_CONTEXT_TMP=$tmp
+  CLWT_PR_ERR_FILE=$(mktemp "${TMPDIR:-/tmp}/clwt-pr-err.XXXXXX") ||
+    abort_pr_context "cannot create a temp file for pull request #$number's error output" || return 1
 
   # tojson forces every result to a JSON-ENCODED STRING, so gh's raw-string
   # printing (like jq -r) emits it unquoted and single-line regardless of
@@ -1149,8 +1161,8 @@ write_pr_context() {
       ({files}|tojson),
       ({comments}|tojson),
       ({reviews}|tojson)
-    ' 2>/dev/null) ||
-    abort_pr_context "gh pr view failed while fetching pull request #$number's context" || return 1
+    ' 2>"$CLWT_PR_ERR_FILE") ||
+    abort_pr_context "gh pr view failed while fetching pull request #$number's context: $(pr_err_text)" || return 1
 
   local pr_number pr_canonical_url pr_author pr_base pr_head pr_head_oid pr_cross
   local title_len body_len issues_len files_len changed_files comments_len reviews_len
@@ -1220,22 +1232,17 @@ write_pr_context() {
   # compact JSON object per line for every comment across every page — bash
   # joins the lines into an array below, with no jq dependency of its own.
   review_comments_lines=$(gh api --hostname "$pr_host" --paginate --jq '.[] | tojson' \
-    "repos/$pr_owner/$pr_repo/pulls/$number/comments" 2>/dev/null) ||
-    abort_pr_context "gh api failed while fetching pull request #$number's review comments" || return 1
+    "repos/$pr_owner/$pr_repo/pulls/$number/comments" 2>"$CLWT_PR_ERR_FILE") ||
+    abort_pr_context "gh api failed while fetching pull request #$number's review comments: $(pr_err_text)" || return 1
   if [[ -z $review_comments_lines ]]; then
     review_comments_json='[]'
   else
     review_comments_json="[$(printf '%s' "$review_comments_lines" | tr '\n' ',')]"
   fi
 
-  local checks_out checks_rc=0 checks_errfile checks_err checks_err_lower
-  checks_errfile=$(mktemp "${TMPDIR:-/tmp}/clwt-pr-checks-err.XXXXXX") ||
-    abort_pr_context "cannot create a temp file for pull request #$number's CI checks" || return 1
-  CLWT_PR_CHECKS_ERR_FILE=$checks_errfile
-  checks_out=$(gh pr checks "$pr_url" 2>"$checks_errfile") || checks_rc=$?
-  checks_err=$(cat "$checks_errfile" 2>/dev/null)
-  rm -f "$checks_errfile"
-  CLWT_PR_CHECKS_ERR_FILE=''
+  local checks_out checks_rc=0 checks_err checks_err_lower
+  checks_out=$(gh pr checks "$pr_url" 2>"$CLWT_PR_ERR_FILE") || checks_rc=$?
+  checks_err=$(pr_err_text)
   checks_err_lower=$(printf '%s' "$checks_err" | tr '[:upper:]' '[:lower:]')
   # Exit 8 is gh's own "checks are still pending" signal, and exit 1 is
   # overloaded: "a check failed" (data) and "gh could not run at all" (a real
@@ -1245,11 +1252,11 @@ write_pr_context() {
     0 | 8) ;;
     1)
       if [[ -z $checks_out && $checks_err_lower != *'no checks reported'* ]]; then
-        abort_pr_context "gh pr checks failed for pull request #$number: ${checks_err:-no output}" || return 1
+        abort_pr_context "gh pr checks failed for pull request #$number: $checks_err" || return 1
       fi
       ;;
     *)
-      abort_pr_context "gh pr checks failed for pull request #$number (exit $checks_rc): ${checks_err:-no output}" || return 1
+      abort_pr_context "gh pr checks failed for pull request #$number (exit $checks_rc): $checks_err" || return 1
       ;;
   esac
 
@@ -1261,12 +1268,14 @@ write_pr_context() {
   # rest of this context (comments, checks, diff) may already describe a
   # commit the worktree no longer has checked out.
   local final_oid
-  final_oid=$(gh pr view "$pr_url" --json headRefOid --jq '.headRefOid' 2>/dev/null) ||
-    abort_pr_context "gh pr view failed while re-checking pull request #$number's head" || return 1
+  final_oid=$(gh pr view "$pr_url" --json headRefOid --jq '.headRefOid' 2>"$CLWT_PR_ERR_FILE") ||
+    abort_pr_context "gh pr view failed while re-checking pull request #$number's head: $(pr_err_text)" || return 1
   valid_head_oid "$final_oid" ||
     abort_pr_context "pull request #$number returned an invalid head object ID on re-check" || return 1
   [[ $final_oid == "$expected_oid" ]] ||
     abort_pr_context "pull request #$number changed while fetching its context; run clwt pr $number again" || return 1
+  rm -f "$CLWT_PR_ERR_FILE"
+  CLWT_PR_ERR_FILE=''
 
   local fetched changed_marker='' review_comments_empty=0 description_empty
   fetched=$(date -u +%Y-%m-%dT%H:%M:%SZ)
