@@ -5416,6 +5416,7 @@ rm -f "$FAILGIT/git"
 context_failure_checks 'git diff fails' 862 feat-ctx-diff-fails "$diff_fail_rc" "$diff_fail_out"
 check_contains "pr shows git's error text when git diff fails" \
   'fatal: simulated git failure' "$diff_fail_out"
+check_contains 'pr names the failing step when git diff fails' 'git diff failed' "$diff_fail_out"
 
 # --- gh's own error text reaches the terminal when a context call fails ----
 
@@ -5786,6 +5787,266 @@ check_contains 'remove names the symlinked session folder specifically' \
 check 'a symlinked session folder leaves its target untouched on removal' \
   test -z "$(ls -A "$evil_rm_name" 2>/dev/null)"
 rm -f "$sessions_dir/feat-ctx-rm-symlink-name"
+
+# --- the diff text does not depend on git configuration or PR attributes ----
+#
+# The diff runs where git finds no .gitattributes, with every option that a
+# git setting could otherwise change pinned. Each assertion below fails if its
+# option is removed (checked by mutation).
+
+dg_numbered() { # <count> [<line-number> <replacement>]
+  local i
+  for i in $(seq 1 "$1"); do
+    if [ "$i" = "${2:-}" ]; then printf '%s\n' "$3"; else printf 'mid-%02d\n' "$i"; fi
+  done
+}
+
+dg_dirs() { find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'clwt-pr-diff.*' 2>/dev/null | sort; }
+
+# dg_git_version <git> — "major minor" of that git.
+dg_git_version() { "$1" --version | sed -n 's/^git version \([0-9]*\)\.\([0-9]*\).*/\1 \2/p'; }
+
+# dg_attr_tree_supported — attr.tree exists from git 2.42; older git ignores it.
+dg_attr_tree_supported() {
+  local major minor
+  read -r major minor <<<"$(dg_git_version git)"
+  [ "$major" -gt 2 ] || [ "$minor" -ge 42 ]
+}
+
+# --- first fixture: git configuration -----------------------------------------
+
+DG_EXT="$TMP/dg-external-diff.sh"
+DG_TEXTCONV="$TMP/dg-textconv.sh"
+printf '#!/bin/sh\necho EXT-MARKER\n' >"$DG_EXT"
+printf '#!/bin/sh\nsed "s/^/TEXTCONV-MARKER /" "$1"\n' >"$DG_TEXTCONV"
+chmod +x "$DG_EXT" "$DG_TEXTCONV"
+
+dg_b0=$(release_base release/dg-cfg)
+dg_b1=$(commit_adding_path "$dg_b0" 'cfg-mid.txt' "$(dg_numbered 12)")
+dg_b2=$(commit_adding_path "$dg_b1" 'cfg-old.txt' "$(dg_numbered 10)")
+push_and_print release/dg-cfg "$dg_b2" >/dev/null
+dg_p1=$(commit_adding_path "$dg_b2" 'cfg-mid.txt' "$(dg_numbered 12 6 'mid-06 changed')")
+dg_p2=$(commit_moving_path "$dg_p1" 'cfg-old.txt' 'cfg-new.txt' "$(dg_numbered 10 4 'mid-04 renamed')")
+push_and_print feat/dg-cfg "$dg_p2" >/dev/null
+write_pr_meta 3001 feat/dg-cfg false "$dg_p2"
+pr_base 3001 release/dg-cfg
+
+printf 'cfg-mid.txt diff=dgmark\n' >"$PRIMARY/.git/info/attributes"
+git config --file "$GIT_CONFIG_GLOBAL" diff.noprefix true
+git config --file "$GIT_CONFIG_GLOBAL" color.ui always
+git config --file "$GIT_CONFIG_GLOBAL" diff.external "$DG_EXT"
+git config --file "$GIT_CONFIG_GLOBAL" diff.context 0
+git config --file "$GIT_CONFIG_GLOBAL" diff.renames false
+git config --file "$GIT_CONFIG_GLOBAL" diff.dgmark.textconv "$DG_TEXTCONV"
+launch_reset
+clwt pr 3001 >/dev/null 2>&1
+dg_cfg_ctx=$(pr_context_path feat-dg-cfg)
+dg_cfg_diff=$(diff_section "$dg_cfg_ctx")
+dg_cfg_plain=$(git -C "$PRIMARY" diff "$dg_b2" "$dg_p2" 2>&1)
+dg_cfg_noext=$(git -C "$PRIMARY" diff --no-ext-diff "$dg_b2" "$dg_p2" 2>&1)
+git config --file "$GIT_CONFIG_GLOBAL" --unset diff.noprefix
+git config --file "$GIT_CONFIG_GLOBAL" --unset color.ui
+git config --file "$GIT_CONFIG_GLOBAL" --unset diff.external
+git config --file "$GIT_CONFIG_GLOBAL" --unset diff.context
+git config --file "$GIT_CONFIG_GLOBAL" --unset diff.renames
+git config --file "$GIT_CONFIG_GLOBAL" --unset diff.dgmark.textconv
+rm -f "$PRIMARY/.git/info/attributes"
+
+check_equals 'fixture: the head of the configuration pull request is the one clwt wrote' \
+  "$dg_p2" "$(sed -n 's/^- Head commit: //p' "$dg_cfg_ctx")"
+check_contains 'fixture: git diff in the primary prints the external marker without --no-ext-diff' \
+  'EXT-MARKER' "$dg_cfg_plain"
+check_contains 'fixture: git diff --no-ext-diff in the primary prints the textconv marker' \
+  'TEXTCONV-MARKER' "$dg_cfg_noext"
+check_contains 'fixture: git diff --no-ext-diff in the primary prints an escape byte under color.ui=always' \
+  "$(printf '\033')" "$dg_cfg_noext"
+check_not_contains 'fixture: git diff --no-ext-diff in the primary uses no a/ prefix under diff.noprefix' \
+  'a/cfg-mid.txt' "$dg_cfg_noext"
+check_contains 'pr diff section keeps a/ and b/ prefixes under diff.noprefix' \
+  'diff --git a/cfg-mid.txt b/cfg-mid.txt' "$dg_cfg_diff"
+check_contains 'fixture: the configuration pull request diff holds the changed line' \
+  '+mid-06 changed' "$dg_cfg_diff"
+check_not_contains 'pr diff section has no external diff marker' 'EXT-MARKER' "$dg_cfg_diff"
+check_not_contains 'pr diff section has no textconv marker' 'TEXTCONV-MARKER' "$dg_cfg_diff"
+check_not_contains 'pr diff section has no escape byte under color.ui=always' \
+  "$(printf '\033')" "$dg_cfg_diff"
+# The renamed file's hunk also holds mid-01..mid-07, so only the cfg-mid.txt hunk is checked,
+# without its @@ line, which ends in git's function context (mid-02).
+dg_cfg_mid=$(printf '%s\n' "$dg_cfg_diff" | awk '/^diff --git/ { in_mid = ($3 == "a/cfg-mid.txt") } in_mid && !/^@@/')
+check_contains 'pr diff section has 3 context lines before the change under diff.context=0' \
+  ' mid-03' "$dg_cfg_mid"
+check_contains 'pr diff section has 3 context lines after the change under diff.context=0' \
+  ' mid-09' "$dg_cfg_mid"
+check_not_contains 'pr diff section has no fourth context line before the change' ' mid-02' "$dg_cfg_mid"
+check_not_contains 'pr diff section has no fourth context line after the change' ' mid-10' "$dg_cfg_mid"
+check_contains 'pr diff section shows a rename under diff.renames=false' \
+  'rename from cfg-old.txt' "$dg_cfg_diff"
+
+# --- second fixture: a .gitattributes the pull request ships --------------------
+
+dg_pa_b=$(commit_adding_path "$(release_base release/dg-pa)" 'pa-text.txt' "$(dg_numbered 8)")
+push_and_print release/dg-pa "$dg_pa_b" >/dev/null
+dg_pa_1=$(commit_adding_path "$dg_pa_b" 'pa-text.txt' "$(dg_numbered 8 5 'mid-05 pa changed')")
+dg_pa_head=$(commit_adding_path "$dg_pa_1" '.gitattributes' '* -diff')
+push_and_print feat/dg-pa "$dg_pa_head" >/dev/null
+write_pr_meta 3002 feat/dg-pa false "$dg_pa_head"
+pr_base 3002 release/dg-pa
+launch_reset
+clwt pr 3002 >/dev/null 2>&1
+dg_pa_diff=$(diff_section "$(pr_context_path feat-dg-pa)")
+dg_pa_worktree=$(git -C "$MANAGED/feat-dg-pa" diff "$dg_pa_b" "$dg_pa_head" 2>&1)
+check_equals 'fixture: the pull request ships .gitattributes with * -diff' \
+  '* -diff' "$(git -C "$MANAGED/feat-dg-pa" show "$dg_pa_head:.gitattributes")"
+check_contains 'fixture: git diff in the PR worktree hides the change' 'Binary files' "$dg_pa_worktree"
+check_contains 'pr diff section holds the changed line when the pull request ships * -diff' \
+  '+mid-05 pa changed' "$dg_pa_diff"
+check_not_contains 'pr diff section has no Binary files line when the pull request ships * -diff' \
+  'Binary files' "$dg_pa_diff"
+
+# --- third fixture: a .gitattributes checked out in the primary ----------------
+
+dg_pr_b1=$(commit_adding_path "$(release_base release/dg-prim)" 'prim-attr.txt' "$(dg_numbered 8)")
+dg_pr_b2=$(commit_adding_path "$dg_pr_b1" '.gitattributes' 'prim-attr.txt -diff')
+push_and_print release/dg-prim "$dg_pr_b2" >/dev/null
+dg_pr_h1=$(commit_adding_path "$dg_pr_b2" 'prim-attr.txt' "$(dg_numbered 8 5 'mid-05 prim changed')")
+push_and_print feat/dg-prim "$dg_pr_h1" >/dev/null
+write_pr_meta 3003 feat/dg-prim false "$dg_pr_h1"
+pr_base 3003 release/dg-prim
+dg_pr_h2=$(commit_adding_path "$dg_pr_b2" 'prim-attr.txt' "$(dg_numbered 8 5 'mid-05 attr tree changed')")
+push_and_print feat/dg-prim-tree "$dg_pr_h2" >/dev/null
+write_pr_meta 3004 feat/dg-prim-tree false "$dg_pr_h2"
+pr_base 3004 release/dg-prim
+
+dg_prim_branch=$(git -C "$PRIMARY" symbolic-ref --short HEAD)
+git -C "$PRIMARY" fetch -q origin release/dg-prim feat/dg-prim-tree
+git -C "$PRIMARY" switch -q --detach "$dg_pr_b2"
+check_equals 'fixture: the primary checkout holds the -diff attribute for the file' \
+  'prim-attr.txt -diff' "$(cat "$PRIMARY/.gitattributes")"
+launch_reset
+clwt pr 3003 >/dev/null 2>&1
+dg_prim_diff=$(diff_section "$(pr_context_path feat-dg-prim)")
+dg_prim_plain=$(git -C "$PRIMARY" diff "$dg_pr_b2" "$dg_pr_h1" 2>&1)
+check_contains 'fixture: git diff in the primary hides the change' 'Binary files' "$dg_prim_plain"
+check_contains 'pr diff section holds the changed line when the primary checkout marks the file -diff' \
+  '+mid-05 prim changed' "$dg_prim_diff"
+
+if dg_attr_tree_supported; then
+  git config --file "$GIT_CONFIG_GLOBAL" attr.tree HEAD
+  dg_tree_empty=$(mktemp -d "$TMP/dg-attr-tree.XXXXXX")
+  dg_tree_bare=$(git -C "$dg_tree_empty" --git-dir="$PRIMARY/.git" --work-tree="$dg_tree_empty" \
+    diff "$dg_pr_b2" "$dg_pr_h2" -- 2>&1)
+  rmdir "$dg_tree_empty"
+  launch_reset
+  clwt pr 3004 >/dev/null 2>&1
+  dg_tree_diff=$(diff_section "$(pr_context_path feat-dg-prim-tree)")
+  git config --file "$GIT_CONFIG_GLOBAL" --unset attr.tree
+  check_contains 'fixture: attr.tree=HEAD hides the change when the diff does not reset it' \
+    'Binary files' "$dg_tree_bare"
+  check_contains 'pr diff section holds the changed line under attr.tree=HEAD' \
+    '+mid-05 attr tree changed' "$dg_tree_diff"
+else
+  printf '  note: git older than 2.42 has no attr.tree; the attr.tree test is skipped\n'
+fi
+git -C "$PRIMARY" switch -q "$dg_prim_branch"
+check_equals 'fixture: the primary checkout is back on its own branch with no .gitattributes' \
+  "$dg_prim_branch|absent" "$(git -C "$PRIMARY" symbolic-ref --short HEAD)|$([ -e "$PRIMARY/.gitattributes" ] && echo present || echo absent)"
+
+# --- fourth fixture: .gitattributes files in the session folder ----------------
+
+dg_s0=$(release_base release/dg-sess)
+dg_s1=$(commit_adding_path "$dg_s0" 'sess-top.txt' "$(dg_numbered 6)")
+dg_s2=$(commit_adding_path "$dg_s1" 'sub/sess-nested.txt' "$(dg_numbered 6)")
+push_and_print release/dg-sess "$dg_s2" >/dev/null
+dg_sh1=$(commit_adding_path "$dg_s2" 'sess-top.txt' "$(dg_numbered 6 2 'mid-02 first run')")
+push_and_print feat/dg-sess "$dg_sh1" >/dev/null
+write_pr_meta 3005 feat/dg-sess false "$dg_sh1"
+pr_base 3005 release/dg-sess
+launch_reset
+clwt pr 3005 >/dev/null 2>&1
+dg_sess_dir=$(pr_session_dir feat-dg-sess)
+printf '* -diff\n' >"$dg_sess_dir/.gitattributes"
+mkdir -p "$dg_sess_dir/sub"
+printf 'sess-nested.txt -diff\n' >"$dg_sess_dir/sub/.gitattributes"
+dg_sh2=$(commit_adding_path "$dg_sh1" 'sess-top.txt' "$(dg_numbered 6 2 'mid-02 second run')")
+dg_sh3=$(commit_adding_path "$dg_sh2" 'sub/sess-nested.txt' "$(dg_numbered 6 3 'mid-03 nested second run')")
+push_and_print feat/dg-sess "$dg_sh3" >/dev/null
+sync_pr_metadata_oid feat/dg-sess "$dg_sh3"
+launch_reset
+clwt pr 3005 >/dev/null 2>&1
+dg_sess_ctx=$(pr_context_path feat-dg-sess)
+dg_sess_diff=$(diff_section "$dg_sess_ctx")
+check_equals 'fixture: the second run is for the updated head' \
+  "$dg_sh3" "$(sed -n 's/^- Head commit: //p' "$dg_sess_ctx")"
+check_equals 'fixture: the session folder still holds both .gitattributes files after the second run' \
+  '* -diff|sess-nested.txt -diff' "$(cat "$dg_sess_dir/.gitattributes")|$(cat "$dg_sess_dir/sub/.gitattributes")"
+check_contains 'pr diff section holds the changed lines when the session folder holds .gitattributes files' \
+  '+mid-02 second run' "$dg_sess_diff"
+check_contains 'pr diff section holds the nested changed line when the session folder holds .gitattributes files' \
+  '+mid-03 nested second run' "$dg_sess_diff"
+
+# --- the diff work folder is removed on every path ----------------------------
+#
+# The failed-fetch and interrupt checks run under --no-review on purpose: in
+# review mode die fires the EXIT trap, which would remove the folder even with
+# abort_pr_context's removal missing; --no-review goes on to exec claude, so no
+# trap runs. The interrupt test blocks git diff, the point where the folder exists.
+
+pr_meta 3006 feat/dg-clean-ok false
+launch_reset
+dg_dirs_before=$(dg_dirs)
+clwt pr 3006 >/dev/null 2>&1
+dg_dirs_after=$(dg_dirs)
+check_equals 'pr leaves no diff work folder after a successful run' "$dg_dirs_before" "$dg_dirs_after"
+
+pr_meta 3007 feat/dg-clean-fail false
+make_failing_git 'diff'
+launch_reset
+dg_dirs_before=$(dg_dirs)
+dg_fail_nr_out=$(clwt_with_failing_git pr 3007 --no-review 2>&1)
+dg_dirs_after=$(dg_dirs)
+rm -f "$FAILGIT/git"
+noreview_failure_checks 'git diff fails' feat-dg-clean-fail "$dg_fail_nr_out" \
+  'git diff failed while building pull request #3007'
+check_equals 'pr --no-review leaves no diff work folder after a failed context fetch' \
+  "$dg_dirs_before" "$dg_dirs_after"
+
+HANGGIT="$TMP/hanggit"
+mkdir -p "$HANGGIT"
+cat >"$HANGGIT/git" <<STUB
+#!/usr/bin/env bash
+for a in "\$@"; do
+  if [ "\$a" = diff ]; then
+    : >"$TMP/hanggit.blocked"
+    while [ ! -e "$TMP/hanggit.resume" ]; do sleep 0.1; done
+    break
+  fi
+done
+exec $(command -v git) "\$@"
+STUB
+chmod +x "$HANGGIT/git"
+rm -f "$TMP/hanggit.blocked" "$TMP/hanggit.resume"
+pr_meta 3008 feat/dg-clean-kill false
+launch_reset
+dg_dirs_before=$(dg_dirs)
+PATH="$HANGGIT:$PATH" clwt pr 3008 >"$TMP/clwt-dg-kill.out" 2>&1 &
+dg_kill_pid=$!
+waited=0
+while [ ! -e "$TMP/hanggit.blocked" ] && [ "$waited" -lt 150 ]; do
+  sleep 0.1
+  waited=$((waited + 1))
+done
+dg_kill_new=$(comm -13 <(printf '%s\n' "$dg_dirs_before") <(dg_dirs) | head -1)
+check 'the diff work folder exists while git diff is blocked' test -d "$dg_kill_new"
+check 'the diff work folder is empty while git diff is blocked' test -z "$(ls -A "$dg_kill_new" 2>/dev/null)"
+# Both the subshell wrapper and the script match; the EXIT trap lives in the script.
+pkill -TERM -f "$CLWT pr 3008"
+wait "$dg_kill_pid" 2>/dev/null
+: >"$TMP/hanggit.resume"
+sleep 0.3
+check 'pr removes the diff work folder when interrupted' test ! -e "${dg_kill_new:-$TMP/dg-never-created}"
+rm -f "$TMP/hanggit.blocked" "$TMP/hanggit.resume" "$TMP/clwt-dg-kill.out"
+git -C "$PRIMARY" worktree remove --force "$MANAGED/feat-dg-clean-kill" >/dev/null 2>&1
+git -C "$PRIMARY" branch -D feat/dg-clean-kill >/dev/null 2>&1
 
 section 'gh stub self-checks'
 

@@ -27,8 +27,10 @@ CLWT_LIST_FILE=''
 CLWT_PR_FETCH_WORKTREE=''
 CLWT_PR_CONTEXT_TMP=''
 CLWT_PR_ERR_FILE=''
+CLWT_PR_DIFF_DIR=''
 cleanup_on_exit() {
   rm -f "${CLWT_LIST_FILE:-}" "${CLWT_PR_CONTEXT_TMP:-}" "${CLWT_PR_ERR_FILE:-}"
+  [[ -z ${CLWT_PR_DIFF_DIR:-} ]] || rmdir "$CLWT_PR_DIFF_DIR" >/dev/null 2>&1 || true
   if [[ -n ${CLWT_PR_FETCH_WORKTREE:-} ]]; then
     git worktree remove --force "$CLWT_PR_FETCH_WORKTREE" >/dev/null 2>&1 || true
     rmdir "$CLWT_PR_FETCH_WORKTREE" >/dev/null 2>&1 || true
@@ -1061,6 +1063,8 @@ PR_CONTEXT_ERROR=''
 abort_pr_context() {
   PR_CONTEXT_ERROR=$1
   rm -f "${CLWT_PR_CONTEXT_TMP:-}" "${CLWT_PR_ERR_FILE:-}"
+  [[ -z ${CLWT_PR_DIFF_DIR:-} ]] || rmdir "$CLWT_PR_DIFF_DIR" >/dev/null 2>&1 || true
+  CLWT_PR_DIFF_DIR=''
   CLWT_PR_CONTEXT_TMP=''
   CLWT_PR_ERR_FILE=''
   return 1
@@ -1301,8 +1305,20 @@ write_pr_context() {
   PR_CONTEXT_MERGE_BASE=$(git -C "$primary" merge-base "$PR_CONTEXT_BASE_OID" "$expected_oid" 2>"$CLWT_PR_ERR_FILE") ||
     abort_pr_context "no merge base between $PR_CONTEXT_BASE_REMOTE/$pr_base and the head of pull request #$number (a shallow clone can cause this): $(pr_err_text)" || return 1
   local diff_out
-  diff_out=$(git -C "$primary" diff "$PR_CONTEXT_MERGE_BASE" "$expected_oid" -- 2>"$CLWT_PR_ERR_FILE") ||
+  # Git reads .gitattributes from the work tree, so a pull request's own file
+  # (`* -diff`) or one checked out in the primary could print "Binary files"
+  # for a text change. A new empty folder as both current directory and work
+  # tree leaves nothing to read; the session folder is reused between runs and
+  # can hold one. -M keeps a renamed file small here, unlike the
+  # shadowing guard's --no-renames.
+  CLWT_PR_DIFF_DIR=$(mktemp -d "${TMPDIR:-/tmp}/clwt-pr-diff.XXXXXX") ||
+    abort_pr_context "cannot create a work folder for pull request #$number's diff" || return 1
+  diff_out=$(git -C "$CLWT_PR_DIFF_DIR" --git-dir="$primary_common" --work-tree="$CLWT_PR_DIFF_DIR" \
+    -c attr.tree= diff --no-ext-diff --no-textconv --no-color --src-prefix=a/ --dst-prefix=b/ -U3 -M \
+    "$PR_CONTEXT_MERGE_BASE" "$expected_oid" -- 2>"$CLWT_PR_ERR_FILE") ||
     abort_pr_context "git diff failed while building pull request #$number's diff: $(pr_err_text)" || return 1
+  rmdir "$CLWT_PR_DIFF_DIR" 2>/dev/null || true
+  CLWT_PR_DIFF_DIR=''
 
   # Re-read after every other call: a head that moved mid-fetch means the
   # rest of this context (comments, checks) may already describe a commit
