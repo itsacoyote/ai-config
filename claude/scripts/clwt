@@ -1299,6 +1299,8 @@ write_pr_context() {
   GIT_TERMINAL_PROMPT=0 remote_git -C "$primary" fetch --quiet --no-tags "$PR_CONTEXT_BASE_REMOTE" \
     "+refs/heads/$pr_base:refs/remotes/$PR_CONTEXT_BASE_REMOTE/$pr_base" 2>"$CLWT_PR_ERR_FILE" ||
     abort_pr_context "could not fetch $PR_CONTEXT_BASE_REMOTE/$pr_base for pull request #$number's diff: $(pr_err_text)" || return 1
+  # Fully qualified: a short "<remote>/<base>" would resolve to a local branch of
+  # that name first (e.g. a pull request head branch named "origin/main").
   PR_CONTEXT_BASE_OID=$(git -C "$primary" rev-parse --verify --quiet \
     "refs/remotes/$PR_CONTEXT_BASE_REMOTE/$pr_base^{commit}" 2>"$CLWT_PR_ERR_FILE") ||
     abort_pr_context "could not resolve $PR_CONTEXT_BASE_REMOTE/$pr_base for pull request #$number's diff: $(pr_err_text)" || return 1
@@ -1387,8 +1389,10 @@ write_pr_context() {
 # that pass of the auto-started /pr-review; a shipped .claude/settings.json,
 # command, or skill is the same class of risk.
 #
-# Decided from a LOCAL git diff against the worktree clwt already verified,
-# never from gh's diff text: gh is not pinned to the commit this worktree has
+# Takes the base commit and merge base write_pr_context recorded, so the guard
+# and the review diff judge the same base and nothing is fetched here. Decided
+# from a LOCAL git diff against the worktree clwt already verified, never from
+# gh's diff text: gh is not pinned to the commit this worktree has
 # checked out, so a head that moved and moved back between calls (an
 # A->B->A race) could make gh describe a commit this worktree no longer
 # holds. `--no-renames` is an explicit guarantee, not a dependency on how a
@@ -1398,12 +1402,6 @@ write_pr_context() {
 # bundled into a single `R` line whose old-side match would otherwise have to
 # be trusted to git's rename heuristic.
 #
-# The base ref is always the fully qualified refs/remotes/origin/$base_ref:
-# git's own ref-disambiguation order tries refs/heads before refs/remotes, so
-# the short "origin/$base_ref" would resolve to a LOCAL branch of that exact
-# name if one existed — e.g. a pull request whose own head branch happens to
-# be named "origin/main" — comparing HEAD against HEAD and finding nothing.
-#
 # No pathspec restricts the diff: `:(icase)` only folds ASCII, so a case-
 # insensitive filesystem (APFS) can open a non-ASCII confusable like U+017F
 # ("ſ") as ".claude", past a pathspec built from that literal string. Every
@@ -1411,9 +1409,8 @@ write_pr_context() {
 # one's own top-level component — folding ASCII case itself, and failing
 # closed on any component carrying a byte outside printable ASCII.
 #
-# Fails closed: a base ref clwt cannot resolve, a merge-base git cannot
-# compute, or a diff git cannot run, withholds exactly like a confirmed
-# match — none of those states is "proven safe". Sets PR_SHADOW_REASON to
+# Fails closed: a diff git cannot run withholds exactly like a confirmed
+# match — that state is not "proven safe". Sets PR_SHADOW_REASON to
 # describe why, for the caller's warning.
 PR_SHADOW_REASON=''
 
@@ -1487,7 +1484,7 @@ shadow_toplevel_ids() {
 }
 
 # shadow_base_diverged <target> <head-oid> <base-oid> — true when HEAD's own
-# .claude differs from what origin/$base_ref CURRENTLY ships, including one
+# .claude differs from what the base branch CURRENTLY ships, including one
 # existing only on one side. Catches what the merge-base diff in
 # pr_shadows_skills cannot: a pull request that carries an OLD .claude
 # unchanged from its own merge base, while the base branch has since changed
@@ -1561,20 +1558,9 @@ shadow_toplevel_symlink() {
 }
 
 pr_shadows_skills() {
-  local target=$1 base_ref=$2 head_oid=$3
-  local base_ref_q base_oid merge_base diff_file path first
+  local target=$1 base_label=$2 head_oid=$3 base_oid=$4 merge_base=$5
+  local diff_file path first
   PR_SHADOW_REASON=''
-
-  base_ref_q="refs/remotes/origin/$base_ref"
-  base_oid=$(git -C "$target" rev-parse --verify --quiet "$base_ref_q^{commit}" 2>/dev/null) || {
-    PR_SHADOW_REASON="has no $base_ref_q clwt could verify"
-    return 0
-  }
-
-  merge_base=$(git -C "$target" merge-base "$base_oid" "$head_oid" 2>/dev/null) || {
-    PR_SHADOW_REASON="has no merge base clwt could compute with origin/$base_ref"
-    return 0
-  }
 
   diff_file=$(mktemp "${TMPDIR:-/tmp}/clwt-pr-shadow-diff.XXXXXX") || {
     PR_SHADOW_REASON='could not be diffed against its merge base'
@@ -1601,26 +1587,10 @@ pr_shadows_skills() {
   fi
 
   if shadow_base_diverged "$target" "$head_oid" "$base_oid"; then
-    PR_SHADOW_REASON=${PR_SHADOW_REASON:-"carries a .claude tree that differs from origin/$base_ref; rebase onto the current base to get the review prompt"}
+    PR_SHADOW_REASON=${PR_SHADOW_REASON:-"carries a .claude tree that differs from $base_label; rebase onto the current base to get the review prompt"}
     return 0
   fi
   return 1
-}
-
-# Returns 0 (setting PR_SHADOW_REASON) when the review must be withheld. The
-# guard reads the local origin/<base> ref; a missing or stale ref would make
-# it fail closed or judge old data, so it must never run after a failed fetch.
-# git's stderr stays visible to tell an auth failure from a missing base.
-# Fetches from the primary checkout: a PR worktree's relative core.hooksPath
-# would run the PR's own hooks.
-pr_review_withheld() {
-  local target=$1 base_ref=$2 head_oid=$3
-  if ! GIT_TERMINAL_PROMPT=0 remote_git -C "$primary" fetch --quiet --no-tags origin \
-    "+refs/heads/$base_ref:refs/remotes/origin/$base_ref"; then
-    PR_SHADOW_REASON="has a base branch clwt could not fetch (origin/$base_ref)"
-    return 0
-  fi
-  pr_shadows_skills "$target" "$base_ref" "$head_oid"
 }
 
 # Decides what a `clwt pr` launch does with write_pr_context's outcome — shared
@@ -1639,7 +1609,8 @@ finish_pr_context() {
     return 0
   fi
   ((ctx_ok)) || die "$msg; run 'clwt pr $number --no-review' to skip it"
-  if pr_review_withheld "$target" "$base_ref" "$head_oid"; then
+  if pr_shadows_skills "$target" "$PR_CONTEXT_BASE_REMOTE/$base_ref" "$head_oid" \
+    "$PR_CONTEXT_BASE_OID" "$PR_CONTEXT_MERGE_BASE"; then
     warn "pull request #$number ${PR_SHADOW_REASON:-touches a path under .claude} — the review was not started automatically"
     PR_REVIEW_SKIPPED=1
     return 0

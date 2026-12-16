@@ -3869,6 +3869,78 @@ noreview_failure_checks 'no remote is the pull request'"'"'s repository' feat-ld
   'no git remote is owner/project'
 fork_cleanup feat/ld-noremote feat/ld-noremote-nr
 
+section 'pr one base fetch'
+
+# Counts the fetches whose refspec names one base. The gh stub's checkout
+# fetches only the head, so any base-refspec fetch comes from clwt's own calls.
+COUNTGIT="$TMP/countgit"
+FETCH_COUNT_LOG="$TMP/base-fetch-count.log"
+mkdir -p "$COUNTGIT"
+cat >"$COUNTGIT/git" <<STUB
+#!/usr/bin/env bash
+is_fetch=0
+for a in "\$@"; do
+  [ "\$a" = fetch ] && is_fetch=1
+done
+if [ "\$is_fetch" = 1 ]; then
+  printf '%s\n' "\$*" >>"$FETCH_COUNT_LOG"
+fi
+exec $(command -v git) "\$@"
+STUB
+chmod +x "$COUNTGIT/git"
+base_fetch_count() { grep -c -F -- "+refs/heads/$1:refs/remotes/" "$FETCH_COUNT_LOG" || true; }
+
+of_base=$(release_base release/of-review)
+base_pr 4001 feat/of-review release/of-review "$of_base"
+: >"$FETCH_COUNT_LOG"
+launch_reset
+PATH="$COUNTGIT:$PATH" clwt_in "$PRIMARY" pr 4001 >/dev/null 2>&1
+check_equals 'pr fetches the base branch once per run' 1 "$(base_fetch_count release/of-review)"
+check_equals 'fixture: the counted run reached the guard and started the review' \
+  "$(review_prompt_for 4001 feat-of-review)" "$(launched_arg_list | tail -2)"
+
+of_nr_base=$(release_base release/of-noreview)
+base_pr 4002 feat/of-noreview release/of-noreview "$of_nr_base"
+: >"$FETCH_COUNT_LOG"
+launch_reset
+PATH="$COUNTGIT:$PATH" clwt_in "$PRIMARY" pr 4002 --no-review >/dev/null 2>&1
+check_equals 'pr --no-review fetches the base branch once per run' 1 "$(base_fetch_count release/of-noreview)"
+check 'fixture: the counted --no-review run wrote the context file' test -f "$(pr_context_path feat-of-noreview)"
+
+# The guard's name-only diff decides whether a pull request changes .claude.
+# The content diff in write_pr_context must still succeed, so only the guard's
+# call fails.
+of_dg_base=$(release_base release/of-guard-diff)
+base_pr 4003 feat/of-guard-diff release/of-guard-diff "$of_dg_base"
+make_failing_git '--name-only'
+launch_reset
+of_dg_out=$(clwt_with_failing_git pr 4003 2>&1)
+rm -f "$FAILGIT/git"
+check 'fixture: the content diff succeeded, so the context file exists' test -f "$(pr_context_path feat-of-guard-diff)"
+check_contains 'pr withholds the review when the guard'"'"'s name-only diff fails' \
+  'could not be diffed against its merge base' "$of_dg_out"
+assert_review_skipped 4003 "when the guard's name-only diff fails"
+
+# origin is a fork WITHOUT the base branch; the pull request's repository is a
+# second remote that has it. A guard reading refs/remotes/origin/<base> would
+# fetch it from the fork, fail, and withhold a pull request that changes
+# nothing under .claude.
+of_fk_base=$(release_base release/of-fork-nobase)
+base_pr 4004 feat/of-fork-nobase release/of-fork-nobase "$of_fk_base"
+fork_push_head 4004
+check_fails "fixture: origin's repository has no such base branch" \
+  git --git-dir="$FORK_REMOTE" rev-parse --verify --quiet "refs/heads/release/of-fork-nobase"
+check_equals 'fixture: the pull request repository has the base branch' "$of_fk_base" \
+  "$(git --git-dir="$REMOTE" rev-parse refs/heads/release/of-fork-nobase)"
+fork_origin_on
+git -C "$PRIMARY" remote add upstream "$REMOTE"
+launch_reset
+clwt pr 4004 >/dev/null 2>&1
+check_equals 'pr starts the review in a fork-workflow clone' \
+  "$(review_prompt_for 4004 feat-of-fork-nobase)" "$(launched_arg_list | tail -2)"
+fork_cleanup feat/of-fork-nobase
+git -C "$PRIMARY" update-ref -d refs/remotes/upstream/release/of-fork-nobase >/dev/null 2>&1
+
 section 'pr skipped-review pause'
 
 # The pause tests run clwt on a pseudo-terminal (BSD `script`). The writer runs in
