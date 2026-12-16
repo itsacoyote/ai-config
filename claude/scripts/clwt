@@ -88,13 +88,16 @@ flag.
 granted to claude via `--add-dir`; unless `--no-review`, it also sends a
 one-line startup prompt telling it to review that file. `clwt remove`/`clwt
 prune` delete the file with the worktree. `--no-review` skips the prompt but
-still writes the file; a context-fetch failure then only warns instead of
-refusing to launch. A symlink, containment, or mkdir refusal on the session
+still writes the file, including the base fetch; a context-fetch failure then
+only warns instead of refusing to launch. A symlink, containment, or mkdir refusal on the session
 folder itself stays fatal either way — that signals tampering, not a
 transient fetch failure.
 
-Unless `--no-review`, `clwt pr` first fetches the pull request's base branch
-from origin; if that fetch fails, it withholds the prompt and warns.
+`clwt pr` builds the context file's diff with local git: it fetches the pull
+request's base branch from the remote whose URL is the pull request's own
+repository (origin when it matches), then diffs from the merge base to the head
+commit. A failed base fetch, merge base, or diff is a context-fetch failure:
+it stops the launch, and under `--no-review` it only warns.
 When the review is withheld for any reason and stdin and stderr are both
 terminals, `clwt pr` waits for Enter before launching (Ctrl-D continues,
 Ctrl-C cancels).
@@ -702,8 +705,8 @@ valid_pr_author() {
 }
 
 remote_matches_identity() {
-  local remote=$1 wanted_owner=$2 wanted_repo=$3 url rest found_owner found_repo
-  if ! url=$(git remote get-url "$remote" 2>/dev/null); then
+  local remote=$1 wanted_owner=$2 wanted_repo=$3 dir=${4:-.} url rest found_owner found_repo
+  if ! url=$(git -C "$dir" remote get-url "$remote" 2>/dev/null); then
     url=$remote
   fi
   url=${url%.git}
@@ -1087,10 +1090,12 @@ mv_no_target_directory() {
   fi
 }
 
-# Fetches this pull request's review context via gh and writes it to
+# Fetches this pull request's review context and writes it to
 # <session-folder>/pr-context.md, replacing any existing copy, in the exact
 # section order ADR 0014 defines. Every gh call targets $pr_url (and the
 # host/owner/repo parsed from it) — never ambient repo/cwd inference. The
+# diff is a local git diff from the merge base to $expected_oid, so it
+# describes the commit the worktree has checked out and has no size limit. The
 # file is assembled in a temp file registered with cleanup_on_exit and moved
 # into place only once every call has succeeded and the pull request's
 # identity and head still match the caller's own already-verified values, so
@@ -1099,22 +1104,26 @@ mv_no_target_directory() {
 #
 # A symlink/containment/mkdir refusal on the session path (inside
 # ensure_session_folder) is left to `die` outright rather than returned here
-# — that signals tampering, not a transient gh failure, and stays fatal even
-# under --no-review. Only a gh fetch failure returns a status here, via
+# — that signals tampering, not a transient failure, and stays fatal even
+# under --no-review. Only a gh or git failure returns a status here, via
 # abort_pr_context, for the caller to report and for --no-review to skip.
 #
 # PR_CONTEXT_BASE_REF holds the validated base branch name (below) after a
-# successful return, for the .claude shadowing guard: it computes its own
-# merge-base locally rather than trusting gh's diff text (gh is not pinned to
-# the commit this worktree has checked out), but it still needs to know WHICH
-# base branch to diff against — the same one this function already fetched
-# and validated, not a second gh call of its own.
+# successful return, for the .claude shadowing guard, which needs to know
+# WHICH base branch to diff against — the same one this function already
+# fetched and validated, not a second gh call of its own.
 PR_CONTEXT_BASE_REF=''
+PR_CONTEXT_BASE_REMOTE=''
+PR_CONTEXT_BASE_OID=''
+PR_CONTEXT_MERGE_BASE=''
 write_pr_context() {
   local number=$1 pr_url=$2 expected_oid=$3 name=$4 head_ref=$5 cross=$6
   local folder pr_host pr_owner pr_repo tmp meta
 
   PR_CONTEXT_BASE_REF=''
+  PR_CONTEXT_BASE_REMOTE=''
+  PR_CONTEXT_BASE_OID=''
+  PR_CONTEXT_MERGE_BASE=''
   ensure_session_folder "$name"
   folder=$SESSION_FOLDER
   rm -f "$folder/pr-context.md"
@@ -1191,15 +1200,15 @@ write_pr_context() {
   # already-verified identity here, not only at the final re-read below.
   # Without this, a combined view call that answers about the wrong pull
   # request, or one whose head has already moved by the time this call
-  # runs, would still have its comments/checks/diff fetched and rendered
+  # runs, would still have its comments and checks fetched and rendered
   # before anything noticed — the final re-read alone only catches a head
   # that is STILL moved by the time it runs, not one that moved away and
   # back in between (an ABA change hidden from a last-read-only check).
-  # This narrows that window, it does not close it: the review-comments,
-  # checks, and diff calls below are still not individually pinned to
-  # expected_oid, so a head that moves away and back between THIS check and
-  # the final re-read can still have them describe a commit other than the
-  # one this context claims to be about.
+  # This narrows that window, it does not close it: the review-comments and
+  # checks calls below are still not individually pinned to expected_oid, so a
+  # head that moves away and back between THIS check and the final re-read can
+  # still have them describe a commit other than the one this context claims
+  # to be about. The diff is pinned: it is built from expected_oid itself.
   [[ $pr_number == "$number" ]] ||
     abort_pr_context "gh returned pull request #$pr_number's data for #$number" || return 1
   [[ $pr_canonical_url == "$pr_url" ]] ||
@@ -1260,13 +1269,44 @@ write_pr_context() {
       ;;
   esac
 
+  # The base remote is the one whose URL is the pull request's own repository:
+  # gh resolves that repository on its own, so in a fork-workflow clone
+  # (origin = your fork) origin/<base> is another repository's branch and a
+  # diff against it would show upstream commits as this pull request's changes.
+  local remotes remote
+  if remote_matches_identity origin "$pr_owner" "$pr_repo" "$primary"; then
+    PR_CONTEXT_BASE_REMOTE=origin
+  else
+    remotes=$(git -C "$primary" remote 2>"$CLWT_PR_ERR_FILE") ||
+      abort_pr_context "git remote failed while fetching pull request #$number's context: $(pr_err_text)" || return 1
+    while IFS= read -r remote; do
+      [[ -n $remote ]] || continue
+      if remote_matches_identity "$remote" "$pr_owner" "$pr_repo" "$primary"; then
+        PR_CONTEXT_BASE_REMOTE=$remote
+        break
+      fi
+    done <<<"$remotes"
+  fi
+  [[ -n $PR_CONTEXT_BASE_REMOTE ]] ||
+    abort_pr_context "no git remote is $pr_owner/$pr_repo, the repository of pull request #$number; point a remote at it with 'git remote set-url' or 'git remote add'" || return 1
+
+  # Run from the primary checkout: a relative core.hooksPath resolves against
+  # the work tree git runs in, and the pull request controls its own worktree.
+  GIT_TERMINAL_PROMPT=0 remote_git -C "$primary" fetch --quiet --no-tags "$PR_CONTEXT_BASE_REMOTE" \
+    "+refs/heads/$pr_base:refs/remotes/$PR_CONTEXT_BASE_REMOTE/$pr_base" 2>"$CLWT_PR_ERR_FILE" ||
+    abort_pr_context "could not fetch $PR_CONTEXT_BASE_REMOTE/$pr_base for pull request #$number's diff: $(pr_err_text)" || return 1
+  PR_CONTEXT_BASE_OID=$(git -C "$primary" rev-parse --verify --quiet \
+    "refs/remotes/$PR_CONTEXT_BASE_REMOTE/$pr_base^{commit}" 2>"$CLWT_PR_ERR_FILE") ||
+    abort_pr_context "could not resolve $PR_CONTEXT_BASE_REMOTE/$pr_base for pull request #$number's diff: $(pr_err_text)" || return 1
+  PR_CONTEXT_MERGE_BASE=$(git -C "$primary" merge-base "$PR_CONTEXT_BASE_OID" "$expected_oid" 2>"$CLWT_PR_ERR_FILE") ||
+    abort_pr_context "no merge base between $PR_CONTEXT_BASE_REMOTE/$pr_base and the head of pull request #$number (a shallow clone can cause this): $(pr_err_text)" || return 1
   local diff_out
-  diff_out=$(gh pr diff "$pr_url" 2>/dev/null) ||
-    abort_pr_context "gh pr diff failed while fetching pull request #$number's context" || return 1
+  diff_out=$(git -C "$primary" diff "$PR_CONTEXT_MERGE_BASE" "$expected_oid" -- 2>"$CLWT_PR_ERR_FILE") ||
+    abort_pr_context "git diff failed while building pull request #$number's diff: $(pr_err_text)" || return 1
 
   # Re-read after every other call: a head that moved mid-fetch means the
-  # rest of this context (comments, checks, diff) may already describe a
-  # commit the worktree no longer has checked out.
+  # rest of this context (comments, checks) may already describe a commit
+  # the worktree no longer has checked out.
   local final_oid
   final_oid=$(gh pr view "$pr_url" --json headRefOid --jq '.headRefOid' 2>"$CLWT_PR_ERR_FILE") ||
     abort_pr_context "gh pr view failed while re-checking pull request #$number's head: $(pr_err_text)" || return 1
@@ -1572,8 +1612,8 @@ pr_review_withheld() {
 # lives in exactly one place. The softened warn never names --no-review: the
 # flag is already in effect. Symlink/containment/mkdir refusals never reach
 # this function — they `die` inside write_pr_context — so --no-review does not
-# soften them. Under --no-review neither the base fetch nor the .claude
-# shadowing guard below is run: no prompt is sent either way.
+# soften them. Under --no-review the .claude shadowing guard below is not run:
+# no prompt is sent either way.
 finish_pr_context() {
   local no_review=$1 number=$2 ctx_ok=$3 target=$4 base_ref=$5 head_oid=$6
   local msg="${PR_CONTEXT_ERROR:-could not fetch the review context for pull request #$number}"
