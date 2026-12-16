@@ -90,16 +90,17 @@ flag.
 granted to claude via `--add-dir`; unless `--no-review`, it also sends a
 one-line startup prompt telling it to review that file. `clwt remove`/`clwt
 prune` delete the file with the worktree. `--no-review` skips the prompt but
-still writes the file, including the base fetch; a context-fetch failure then
-only warns instead of refusing to launch. A symlink, containment, or mkdir refusal on the session
+still writes the file (and so still fetches the base branch); a context-fetch
+failure then only warns instead of refusing to launch. A symlink, containment, or mkdir refusal on the session
 folder itself stays fatal either way — that signals tampering, not a
 transient fetch failure.
 
 `clwt pr` builds the context file's diff with local git: it fetches the pull
 request's base branch from the remote whose URL is the pull request's own
 repository (origin when it matches), then diffs from the merge base to the head
-commit. A failed base fetch, merge base, or diff is a context-fetch failure:
-it stops the launch, and under `--no-review` it only warns.
+commit. No matching remote, or a failed base fetch, merge base, or diff, is a
+context-fetch failure: it stops the launch, and under `--no-review` it only
+warns.
 When the review is withheld for any reason and stdin and stderr are both
 terminals, `clwt pr` waits for Enter before launching (Ctrl-D continues,
 Ctrl-C cancels).
@@ -1071,8 +1072,9 @@ abort_pr_context() {
 }
 
 # Control characters (tab and newline stay) are removed because the text comes
-# from gh and carries attacker-influenced content; an escape sequence in it
-# would reach the developer's terminal.
+# from gh or git (a fetch prints the server's own `remote:` lines) and carries
+# attacker-influenced content; an escape sequence in it would reach the
+# developer's terminal.
 pr_err_text() {
   local text
   text=$(LC_ALL=C tr -d '\000-\010\013-\037\177' <"${CLWT_PR_ERR_FILE:-/dev/null}" 2>/dev/null)

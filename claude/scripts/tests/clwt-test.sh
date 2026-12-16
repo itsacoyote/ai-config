@@ -3511,6 +3511,8 @@ noreview_failure_checks() {
   check_contains "pr --no-review warns when $label" "warning: $needle" "$out"
   check "pr --no-review launches when $label" test -n "$(launched pwd)"
   check "pr --no-review leaves no pr-context.md when $label" test ! -f "$(pr_context_path "$name")"
+  check "pr --no-review leaves no temp context file when $label" \
+    test -z "$(find "$(pr_session_dir "$name")" -maxdepth 1 -name '.pr-context.*' 2>/dev/null)"
 }
 
 # the base exists on origin only.
@@ -6088,7 +6090,9 @@ cat >"$HANGGIT/git" <<STUB
 for a in "\$@"; do
   if [ "\$a" = diff ]; then
     : >"$TMP/hanggit.blocked"
-    while [ ! -e "$TMP/hanggit.resume" ]; do sleep 0.1; done
+    # Capped so an unkilled run cannot hang the suite.
+    n=0
+    while [ ! -e "$TMP/hanggit.resume" ] && [ "\$n" -lt 100 ]; do sleep 0.1; n=\$((n + 1)); done
     break
   fi
 done
@@ -6114,6 +6118,9 @@ pkill -TERM -f "$CLWT pr 3008"
 wait "$dg_kill_pid" 2>/dev/null
 : >"$TMP/hanggit.resume"
 sleep 0.3
+# A run that outlived the kill removes the folder on its success path, which
+# would pass the check below without the EXIT trap.
+check 'fixture: the interrupted run never launched claude' test -z "$(launched pwd)"
 check 'pr removes the diff work folder when interrupted' test ! -e "${dg_kill_new:-$TMP/dg-never-created}"
 rm -f "$TMP/hanggit.blocked" "$TMP/hanggit.resume" "$TMP/clwt-dg-kill.out"
 git -C "$PRIMARY" worktree remove --force "$MANAGED/feat-dg-clean-kill" >/dev/null 2>&1
