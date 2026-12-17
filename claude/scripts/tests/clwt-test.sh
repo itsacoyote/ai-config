@@ -286,6 +286,8 @@ fi
 if [ "$1" = "auth" ] && [ "$2" = "status" ]; then
   exit 0
 fi
+# One line per `gh pr <subcommand>` call, so a test can assert which were made.
+if [ "$1" = "pr" ]; then printf '%s\n' "$2" >>"$CLWT_GH_PR_LOG"; fi
 if [ "$1" = "pr" ] && [ "$2" = "list" ]; then
   # Fixture per branch: $CLWT_GH_LIST/<branch with / as ->.json, a JSON array of
   # pull request objects (missing = []). The array is piped through the REAL
@@ -345,6 +347,13 @@ if [ "$1" = "pr" ] && [ "$2" = "view" ]; then
       fi
       case "$*" in
         *changedFiles*)
+          if [ -f "$CLWT_GH_PRS/$number.view-fails" ]; then
+            cat "$CLWT_GH_PRS/$number.view-fails" >&2
+            exit 1
+          fi
+          if [ -f "$CLWT_GH_PRS/$number.view-stderr" ]; then
+            cat "$CLWT_GH_PRS/$number.view-stderr" >&2
+          fi
           gh_pr_view_context "$number" "$meta"
           exit 0
           ;;
@@ -352,6 +361,10 @@ if [ "$1" = "pr" ] && [ "$2" = "view" ]; then
           # The post-fetch re-check: --json headRefOid --jq '.headRefOid'
           # only. A moved-head fixture overrides the fixture's own recorded
           # head, simulating a push that landed mid-fetch.
+          if [ -f "$CLWT_GH_PRS/$number.recheck-fails" ]; then
+            cat "$CLWT_GH_PRS/$number.recheck-fails" >&2
+            exit 1
+          fi
           moved="$CLWT_GH_PRS/$number.moved-head"
           if [ -f "$moved" ]; then
             cat "$moved"
@@ -443,12 +456,10 @@ if [ "$1" = "pr" ] && [ "$2" = "checks" ]; then
   err_file="$CLWT_GH_PRS/$number.checks.err"
   rc=0
   [ -f "$exit_file" ] && rc=$(cat "$exit_file")
-  # Lets a test hold this call open (CLWT_PR_CHECKS_ERR_FILE is already set
-  # by this point — clwt assigns it, then redirects this call's stderr into
-  # that file, before invoking gh) so it can kill clwt mid-fetch and observe
-  # whether the EXIT trap, not an explicit rm, is what removes THAT temp
-  # file. The counterpart to diff-hang below, for the other cleanup_on_exit
-  # entry. Capped so an unkilled run cannot hang the suite.
+  # Lets a test hold this call open (the temp context file and the stderr
+  # capture file both exist by now) so it can kill clwt mid-fetch and observe
+  # whether the EXIT trap, not an explicit rm, removes them. Capped so an
+  # unkilled run cannot hang the suite.
   if [ -f "$CLWT_GH_PRS/$number.checks-hang" ]; then
     n=0
     while [ ! -f "$CLWT_GH_PRS/$number.checks-resume" ] && [ "$n" -lt 100 ]; do
@@ -461,30 +472,11 @@ if [ "$1" = "pr" ] && [ "$2" = "checks" ]; then
   exit "$rc"
 fi
 if [ "$1" = "pr" ] && [ "$2" = "diff" ]; then
-  number=${3##*/pull/}
-  meta="$CLWT_GH_PRS/$number"
-  if [ ! -f "$meta" ]; then
-    echo "could not resolve to a pull request with the number of $number" >&2
-    exit 1
-  fi
-  if [ -f "$CLWT_GH_PRS/$number.diff-fails" ]; then
-    echo "gh: failed to fetch the diff" >&2
-    exit 1
-  fi
-  # Lets a test hold this call open (CLWT_PR_CONTEXT_TMP is already set by
-  # this point, mktemp'd well before the diff fetch) so it can kill clwt
-  # mid-fetch and observe whether the EXIT trap, not an explicit rm, is what
-  # removes the temp file. Capped so an unkilled run cannot hang the suite.
-  if [ -f "$CLWT_GH_PRS/$number.diff-hang" ]; then
-    n=0
-    while [ ! -f "$CLWT_GH_PRS/$number.diff-resume" ] && [ "$n" -lt 100 ]; do
-      sleep 0.1
-      n=$((n + 1))
-    done
-  fi
-  diff_file="$CLWT_GH_PRS/$number.diff"
-  if [ -f "$diff_file" ]; then cat "$diff_file"; else printf 'diff --git a/file.txt b/file.txt\n+hello\n'; fi
-  exit 0
+  # clwt builds the diff with local git; any `pr diff` call is a regression,
+  # and failing it here (as GitHub does for a pull request over its size
+  # limit) keeps a stray call from silently supplying diff text.
+  echo 'gh stub: could not find pull request diff: HTTP 406: the diff exceeded the maximum number of files (300)' >&2
+  exit 1
 fi
 if [ "$1" = "api" ]; then
   last=''
@@ -510,6 +502,10 @@ if [ "$1" = "api" ]; then
     repos/*/pulls/*/comments)
       number=${last#repos/*/pulls/}
       number=${number%/comments}
+      if [ -f "$CLWT_GH_PRS/$number.api-fails" ]; then
+        cat "$CLWT_GH_PRS/$number.api-fails" >&2
+        exit 1
+      fi
       # Fixture format: an array of PAGES (`[[]]` for one empty page,
       # `[[...],[...]]` for two) — real gh applies --jq to EACH page
       # separately (no --slurp here), so this stub splits on pages with jq
@@ -622,10 +618,12 @@ export CLWT_GH_UNAVAILABLE="$TMP/gh-unavailable"
 export CLWT_GH_STATES="$TMP/gh-states"
 export CLWT_GH_PRS="$TMP/gh-prs"
 export CLWT_GH_API_LOG="$TMP/gh-api.log"
+export CLWT_GH_PR_LOG="$TMP/gh-pr.log"
 export CLWT_GH_LIST="$TMP/gh-list"
 export CLWT_GH_LIST_LOG="$TMP/gh-list.log"
 mkdir -p "$CLWT_GH_STATES" "$CLWT_GH_PRS" "$CLWT_GH_LIST"
 : >"$CLWT_GH_API_LOG"
+: >"$CLWT_GH_PR_LOG"
 : >"$CLWT_GH_LIST_LOG"
 pr_state() { printf '%s\n' "$2" >"$CLWT_GH_STATES/$(printf '%s' "$1" | tr '/' '-')"; }
 write_pr_meta() {
@@ -739,18 +737,18 @@ pr_checks() {
 }
 # pr_checks_hang <number> — makes the checks stub block (see the gh stub
 # above) until pr_checks_resume is written or a 10s cap elapses, so a test
-# can kill clwt while CLWT_PR_CHECKS_ERR_FILE is still set and observe the
-# EXIT trap — the counterpart to pr_diff_hang, for the OTHER temp file
-# cleanup_on_exit registers.
+# can kill clwt while the temp context file and the stderr capture file both
+# exist and observe the EXIT trap.
 pr_checks_hang() { : >"$CLWT_GH_PRS/$1.checks-hang"; }
 pr_checks_resume() { : >"$CLWT_GH_PRS/$1.checks-resume"; }
-pr_diff() { printf '%s' "$2" >"$CLWT_GH_PRS/$1.diff"; }
-pr_diff_fails() { : >"$CLWT_GH_PRS/$1.diff-fails"; }
-# pr_diff_hang <number> — makes the diff stub block (see the gh stub above)
-# until pr_diff_resume is written or a 10s cap elapses, so a test can kill
-# clwt while CLWT_PR_CONTEXT_TMP is still set and observe the EXIT trap.
-pr_diff_hang() { : >"$CLWT_GH_PRS/$1.diff-hang"; }
-pr_diff_resume() { : >"$CLWT_GH_PRS/$1.diff-resume"; }
+# pr_view_fails / pr_api_fails / pr_recheck_fails <number> <stderr text> — the
+# combined view, the review-comments api call, or the head re-check view exits
+# 1 after printing the text on stderr. pr_view_stderr prints on stderr but
+# succeeds.
+pr_view_fails() { printf '%s' "$2" >"$CLWT_GH_PRS/$1.view-fails"; }
+pr_api_fails() { printf '%s' "$2" >"$CLWT_GH_PRS/$1.api-fails"; }
+pr_recheck_fails() { printf '%s' "$2" >"$CLWT_GH_PRS/$1.recheck-fails"; }
+pr_view_stderr() { printf '%s' "$2" >"$CLWT_GH_PRS/$1.view-stderr"; }
 # pr_head_moved <number> <new-oid> — the post-fetch re-check reports this
 # instead of the fixture's own headRefOid, simulating a push mid-fetch.
 pr_head_moved() { printf '%s' "$2" >"$CLWT_GH_PRS/$1.moved-head"; }
@@ -1028,6 +1026,68 @@ push_pr_head_from_sha() {
   sha=$(commit_adding_path "$parent" "pr-notes-$(printf '%s' "$branch" | tr '/' '-').txt" \
     "unrelated change for $branch")
   push_and_print "$branch" "$sha"
+}
+
+# child_commit <parent> <msg> — a same-tree commit on <parent> in the scratch
+# clone; prints its sha.
+child_commit() {
+  git -C "$SCRATCH_PUSH" commit-tree "$(git -C "$SCRATCH_PUSH" rev-parse "$1^{tree}")" -p "$1" -m "$2"
+}
+
+# release_base <name> [<parent-sha>] — pushes a commit as refs/heads/<name> on
+# $REMOTE from the scratch clone (never $PRIMARY) and prints its sha.
+release_base() {
+  local name=$1 parent=${2:-} sha
+  ensure_scratch_push
+  [ -n "$parent" ] || parent=$(git -C "$SCRATCH_PUSH" rev-parse HEAD)
+  sha=$(child_commit "$parent" "base $name ($RANDOM$RANDOM)")
+  push_and_print "$name" "$sha"
+}
+
+# local_base_oid <name> — $PRIMARY's refs/remotes/origin/<name>, empty if absent.
+local_base_oid() {
+  git -C "$PRIMARY" rev-parse --verify --quiet "refs/remotes/origin/$1^{commit}" || true
+}
+
+# base_pr <number> <head-ref> <base-name> <parent-sha> — a PR whose head adds an
+# unrelated file on <parent-sha>, with <base-name> as its reported base.
+base_pr() {
+  local oid
+  oid=$(push_pr_head_from_sha "$2" "$4") || return 1
+  write_pr_meta "$1" "$2" false "$oid"
+  pr_base "$1" "$3"
+}
+
+# base_pr_file <number> <head-ref> <base-name> <parent-sha> <path> <content> —
+# like base_pr, but the head adds <path> with <content> instead of the
+# unrelated marker file, so the diff text is known and chosen by the test.
+base_pr_file() {
+  local sha
+  ensure_scratch_push
+  sha=$(commit_adding_path "$4" "$5" "$6") || return 1
+  push_and_print "$2" "$sha" >/dev/null
+  write_pr_meta "$1" "$2" false "$sha"
+  pr_base "$1" "$3"
+}
+
+# base_pr_same <number> <head-ref> <base-name> <base-sha> — a head that IS the
+# base tip, so the merge base equals the head and the diff is empty.
+base_pr_same() {
+  push_and_print "$2" "$4" >/dev/null
+  write_pr_meta "$1" "$2" false "$4"
+  pr_base "$1" "$3"
+}
+
+# section_first_line <file> <heading> — the first line after a "## <heading>" line.
+section_first_line() { awk -v h="## $2" '$0 == h {getline; print; exit}' "$1"; }
+
+# diff_section <file> — the text between the Diff section's fence lines.
+diff_section() {
+  awk '
+    $0 == "## Diff" { in_diff = 1; next }
+    in_diff && /^## / { exit }
+    in_diff { print }
+  ' "$1"
 }
 
 # force_advance_pr_head <branch> — force-moves an EXISTING PR head on $REMOTE
@@ -3421,36 +3481,6 @@ section 'pr base fetch'
 # asserts its shape first because some helpers above fetch into $PRIMARY
 # themselves and would create the very ref under test.
 
-# child_commit <parent> <msg> — a same-tree commit on <parent> in the scratch
-# clone; prints its sha.
-child_commit() {
-  git -C "$SCRATCH_PUSH" commit-tree "$(git -C "$SCRATCH_PUSH" rev-parse "$1^{tree}")" -p "$1" -m "$2"
-}
-
-# release_base <name> [<parent-sha>] — pushes a commit as refs/heads/<name> on
-# $REMOTE from the scratch clone (never $PRIMARY) and prints its sha.
-release_base() {
-  local name=$1 parent=${2:-} sha
-  ensure_scratch_push
-  [ -n "$parent" ] || parent=$(git -C "$SCRATCH_PUSH" rev-parse HEAD)
-  sha=$(child_commit "$parent" "base $name ($RANDOM$RANDOM)")
-  push_and_print "$name" "$sha"
-}
-
-# local_base_oid <name> — $PRIMARY's refs/remotes/origin/<name>, empty if absent.
-local_base_oid() {
-  git -C "$PRIMARY" rev-parse --verify --quiet "refs/remotes/origin/$1^{commit}" || true
-}
-
-# base_pr <number> <head-ref> <base-name> <parent-sha> — a PR whose head adds an
-# unrelated file on <parent-sha>, with <base-name> as its reported base.
-base_pr() {
-  local oid
-  oid=$(push_pr_head_from_sha "$2" "$4") || return 1
-  write_pr_meta "$1" "$2" false "$oid"
-  pr_base "$1" "$3"
-}
-
 # assert_review_skipped <number> <condition> — no prompt was sent and the session
 # still launched.
 assert_review_skipped() {
@@ -3459,6 +3489,31 @@ assert_review_skipped() {
 }
 
 review_prompt_for() { printf -- '--\n/pr-review %s %s' "$1" "$(pr_context_path "$2")"; }
+
+# context_failure_checks <label> <number> <worktree-name> <rc> <output> — what a
+# failed context fetch must do in review mode: exit non-zero, name --no-review,
+# leave no pr-context.md and no temp file, and never launch. Call launch_reset
+# before the run.
+context_failure_checks() {
+  local label=$1 number=$2 name=$3 rc=$4 out=$5
+  check "pr exits non-zero when $label" test "$rc" -ne 0
+  check_contains "pr's failure names --no-review when $label" '--no-review' "$out"
+  check "pr leaves no pr-context.md when $label" test ! -f "$(pr_context_path "$name")"
+  check "pr leaves no temp context file when $label" \
+    test -z "$(find "$(pr_session_dir "$name")" -maxdepth 1 -name '.pr-context.*' 2>/dev/null)"
+  check "pr never launches claude when $label" test -z "$(launched pwd)"
+}
+
+# noreview_failure_checks <label> <worktree-name> <output> <warning-text> — the
+# same failure under --no-review warns, launches, and still leaves no file.
+noreview_failure_checks() {
+  local label=$1 name=$2 out=$3 needle=$4
+  check_contains "pr --no-review warns when $label" "warning: $needle" "$out"
+  check "pr --no-review launches when $label" test -n "$(launched pwd)"
+  check "pr --no-review leaves no pr-context.md when $label" test ! -f "$(pr_context_path "$name")"
+  check "pr --no-review leaves no temp context file when $label" \
+    test -z "$(find "$(pr_session_dir "$name")" -maxdepth 1 -name '.pr-context.*' 2>/dev/null)"
+}
 
 # the base exists on origin only.
 bf_base=$(release_base release/v0.3)
@@ -3508,8 +3563,8 @@ check_equals 'pr starts the review for a base that was rewritten upstream' \
   "$(review_prompt_for 1003 feat-bf-rewritten)" "$(launched_arg_list | tail -2)"
 
 # the base is gone from origin but a stale local ref survives. That ref is
-# the PR's own parent with an identical .claude, so the guard would ACCEPT it:
-# only returning before the guard keeps the review from starting.
+# the PR's own parent, so only the failed fetch itself stops the review: the
+# stale ref would otherwise give a plausible diff.
 bf_gone=$(release_base release/gone)
 fetch_stale_tracking_ref release/gone
 base_pr 1004 feat/bf-gone release/gone "$bf_gone"
@@ -3519,12 +3574,21 @@ check_equals 'fixture: the base is gone from origin' '' \
   "$(git -C "$PRIMARY" ls-remote origin refs/heads/release/gone | cut -f1)"
 launch_reset
 bf_gone_out=$(clwt pr 1004 2>&1)
-check_contains 'pr names the failed fetch when the base is gone from origin' 'could not fetch' "$bf_gone_out"
-check_contains 'the failed-fetch reason names the base ref' 'origin/release/gone' "$bf_gone_out"
-assert_review_skipped 1004 "when the base fetch fails, even with a stale local ref"
+bf_gone_rc=$?
+context_failure_checks 'the base branch cannot be fetched' 1004 feat-bf-gone "$bf_gone_rc" "$bf_gone_out"
+check_contains 'pr names origin/release/gone when the base branch cannot be fetched' 'origin/release/gone' "$bf_gone_out"
+# The gh stub's `pr checkout` prints the bare phrase "couldn't find remote ref"
+# too, so the bare phrase would pass without git's own fetch text; the ref
+# name belongs to the fetch.
+check_contains "pr shows git's error text when the base fetch fails" \
+  "couldn't find remote ref refs/heads/release/gone" "$bf_gone_out"
+launch_reset
+bf_gone_nr_out=$(clwt pr 1004 --no-review 2>&1)
+noreview_failure_checks 'the base branch cannot be fetched' feat-bf-gone "$bf_gone_nr_out" \
+  'could not fetch origin/release/gone'
 
 # A base name git rejects as a refspec (it passes check-ref-format --branch only
-# when $PRIMARY has a previous checkout) must skip, not crash.
+# when $PRIMARY has a previous checkout) is a failed context fetch, not a crash.
 git -C "$PRIMARY" switch -q -c bf-previous-checkout
 git -C "$PRIMARY" switch -q -
 git -C "$PRIMARY" branch -q -D bf-previous-checkout
@@ -3534,12 +3598,12 @@ bf_prev=$(release_base release/prev)
 base_pr 1005 feat/bf-at-prev '@{-1}' "$bf_prev"
 launch_reset
 bf_prev_out=$(clwt pr 1005 2>&1)
-check_contains 'pr skips the review with the fetch reason when the base name is not fetchable' \
-  'could not fetch' "$bf_prev_out"
-assert_review_skipped 1005 "for an unfetchable base name"
+bf_prev_rc=$?
+context_failure_checks 'the base name is not fetchable' 1005 feat-bf-at-prev "$bf_prev_rc" "$bf_prev_out"
+check_contains 'pr names the fetch step when the base name is not fetchable' 'could not fetch' "$bf_prev_out"
 
-# --no-review never fetches. A stale local ref with a newer origin tip
-# distinguishes "no fetch" from "fetch failed"; a fetch would move the ref.
+# --no-review fetches the base too, because it still writes the context file.
+# A stale local ref with a newer origin tip shows the fetch: it moves the ref.
 bf_nr_old=$(release_base release/noreview)
 fetch_stale_tracking_ref release/noreview
 bf_nr_new=$(release_base release/noreview "$bf_nr_old")
@@ -3547,8 +3611,8 @@ base_pr 1006 feat/bf-no-review release/noreview "$bf_nr_new"
 check_equals 'fixture: the local base is behind origin' "$bf_nr_old" "$(local_base_oid release/noreview)"
 launch_reset
 bf_nr_out=$(clwt pr 1006 --no-review 2>&1)
-check_equals 'pr --no-review leaves the stale local base untouched' \
-  "$bf_nr_old" "$(local_base_oid release/noreview)"
+check_equals 'pr --no-review fetches the base branch' \
+  "$bf_nr_new" "$(local_base_oid release/noreview)"
 check_not_contains 'pr --no-review does not warn about a base fetch' 'could not fetch' "$bf_nr_out"
 check 'pr --no-review still launches' test -n "$(launched pwd)"
 
@@ -3567,19 +3631,18 @@ check_contains 'pr still skips the review when the PR itself changes .claude' \
   'touches a path under .claude' "$bf_cl_out"
 assert_review_skipped 1007 "when the PR itself changes .claude"
 
-# The fetch succeeds and only the guard's own rev-parse fails, so the guard's
-# "cannot resolve the base ref" branch keeps coverage now that a missing base
-# normally reaches the fetch-failure reason first.
+# The fetch succeeds and only the resolve step's rev-parse fails. The stub
+# matches that exact argument, so the call must keep its form.
 bf_gd=$(release_base release/guard-revparse)
 base_pr 1008 feat/bf-guard-revparse release/guard-revparse "$bf_gd"
 make_failing_git 'refs/remotes/origin/release/guard-revparse^{commit}'
 launch_reset
 bf_gd_out=$(clwt_with_failing_git pr 1008 2>&1)
+bf_gd_rc=$?
 rm -f "$FAILGIT/git"
-check_contains 'pr skips the review when the guard cannot resolve the fetched base' \
-  'could verify' "$bf_gd_out"
-check_not_contains 'a guard rev-parse failure is not reported as a failed fetch' 'could not fetch' "$bf_gd_out"
-assert_review_skipped 1008 "when the guard cannot resolve the base"
+context_failure_checks 'git cannot resolve the fetched base' 1008 feat-bf-guard-revparse "$bf_gd_rc" "$bf_gd_out"
+check_contains 'a resolve failure names the resolve step' 'could not resolve origin/release/guard-revparse' "$bf_gd_out"
+check_not_contains 'a resolve failure is not reported as a failed fetch' 'could not fetch' "$bf_gd_out"
 
 # The fetch goes through remote_git (ssh fail-fast options) with
 # GIT_TERMINAL_PROMPT=0 on that call only: a prompting https credential helper
@@ -3640,19 +3703,244 @@ check_not_contains "pr's base fetch does not run hooks from the pull request's t
 check_equals 'the hooks PR still gets its review prompt' \
   "$(review_prompt_for 1011 feat-bf-hooks)" "$(launched_arg_list | tail -2)"
 
-# The reused-worktree path fetches the base too. --no-review creates the
-# worktree without fetching, so the base ref is still absent before the reuse.
+# The reused-worktree path fetches the base too. The first run (--no-review)
+# already fetches it, so a new base commit is pushed between the two runs: only
+# a fetch in the reuse run can move the local ref.
 bf_reuse=$(release_base release/reuse)
 base_pr 1010 feat/bf-reuse release/reuse "$bf_reuse"
 launch_reset
 clwt pr 1010 --no-review >/dev/null 2>&1
-check_equals 'fixture: the base is still absent after the --no-review checkout' '' "$(local_base_oid release/reuse)"
+check_equals 'fixture: the --no-review checkout fetched the base' "$bf_reuse" "$(local_base_oid release/reuse)"
+bf_reuse_new=$(release_base release/reuse "$bf_reuse")
+check_equals 'fixture: the local base ref is behind before the reuse run' \
+  "$bf_reuse" "$(local_base_oid release/reuse)"
 launch_reset
 bf_reuse_out=$(clwt pr 1010 2>&1)
 check_contains 'fixture: the second run reuses the worktree' 'reusing existing worktree' "$bf_reuse_out"
-check_equals 'pr fetches the base on a reused worktree' "$bf_reuse" "$(local_base_oid release/reuse)"
+check_equals 'pr fetches the base on a reused worktree' "$bf_reuse_new" "$(local_base_oid release/reuse)"
 check_equals 'pr starts the review on a reused worktree once the base is fetched' \
   "$(review_prompt_for 1010 feat-bf-reuse)" "$(launched_arg_list | tail -2)"
+
+section 'pr local diff'
+
+# The diff section is built with local git from the fetched base and the
+# verified head, never from gh.
+
+# Base advanced after the pull request branched: the merge base is the old tip.
+ld_b0=$(release_base release/ld-merge)
+ld_b1=$(commit_adding_path "$ld_b0" 'ld-base-only.txt' 'base only change')
+push_and_print release/ld-merge "$ld_b1" >/dev/null
+base_pr_file 2001 feat/ld-merge release/ld-merge "$ld_b0" 'ld-pr-only.txt' 'pull request change'
+ld_head=$(sed -n 's/^headRefOid=//p' "$CLWT_GH_PRS/2001")
+check_equals 'fixture: the merge base differs from the base tip' "$ld_b0" \
+  "$(git -C "$SCRATCH_PUSH" merge-base "$ld_b1" "$ld_head")"
+check_fails 'fixture: the base tip is not the merge base' test "$ld_b0" = "$ld_b1"
+: >"$CLWT_GH_PR_LOG"
+launch_reset
+clwt pr 2001 >/dev/null 2>&1
+ld_ctx=$(pr_context_path feat-ld-merge)
+ld_diff=$(diff_section "$ld_ctx")
+check_contains 'pr diff section holds the pull request'"'"'s change' 'ld-pr-only.txt' "$ld_diff"
+check_not_contains 'pr diff section leaves out a base-only change' 'ld-base-only.txt' "$ld_diff"
+ld_pr_calls=$(cat "$CLWT_GH_PR_LOG")
+check_contains 'fixture: the gh call log records the pr calls of the run' 'checks' "$ld_pr_calls"
+check_not_contains 'pr never calls gh pr diff' 'diff' "$ld_pr_calls"
+
+# The local base ref is behind origin, and the head already contains the newer
+# base commit: only a fetch before the merge base keeps that commit out.
+ld_s0=$(release_base release/ld-stale)
+fetch_stale_tracking_ref release/ld-stale
+ld_s1=$(commit_adding_path "$ld_s0" 'ld-merged-base.txt' 'base change the head already merged')
+push_and_print release/ld-stale "$ld_s1" >/dev/null
+base_pr_file 2002 feat/ld-stale release/ld-stale "$ld_s1" 'ld-stale-pr.txt' 'stale case change'
+check_equals 'fixture: the local base ref is behind origin before the run' "$ld_s0" "$(local_base_oid release/ld-stale)"
+launch_reset
+clwt pr 2002 >/dev/null 2>&1
+ld_stale_diff=$(diff_section "$(pr_context_path feat-ld-stale)")
+check_contains 'pr diff section holds the change when the local base was stale' 'ld-stale-pr.txt' "$ld_stale_diff"
+check_not_contains 'pr diff section leaves out base commits the head already merged' \
+  'ld-merged-base.txt' "$ld_stale_diff"
+
+# --no-review writes the file too, and its diff is real.
+ld_n0=$(release_base release/ld-noreview)
+base_pr_file 2003 feat/ld-noreview release/ld-noreview "$ld_n0" 'ld-noreview.txt' 'no review change'
+launch_reset
+clwt pr 2003 --no-review >/dev/null 2>&1
+check_contains 'pr --no-review writes a context file with a non-empty Diff section' \
+  'ld-noreview.txt' "$(diff_section "$(pr_context_path feat-ld-noreview)")"
+
+# A head with no common ancestor with the base. git merge-base prints nothing.
+# orphan_pr <number> <head-ref> <base-name> — an unrelated-history head.
+orphan_pr() {
+  local sha
+  ensure_scratch_push
+  sha=$(git -C "$SCRATCH_PUSH" commit-tree "$(git -C "$SCRATCH_PUSH" rev-parse 'HEAD^{tree}')" \
+    -m "orphan $2 ($RANDOM)")
+  push_and_print "$2" "$sha" >/dev/null
+  write_pr_meta "$1" "$2" false "$sha"
+  pr_base "$1" "$3"
+}
+ld_o_base=$(release_base release/ld-orphan)
+orphan_pr 2004 feat/ld-orphan release/ld-orphan
+ld_o_head=$(sed -n 's/^headRefOid=//p' "$CLWT_GH_PRS/2004")
+check_fails 'fixture: the orphan head has no merge base with the base' \
+  git -C "$SCRATCH_PUSH" merge-base "$ld_o_base" "$ld_o_head"
+launch_reset
+ld_o_out=$(clwt pr 2004 2>&1)
+ld_o_rc=$?
+context_failure_checks 'the head has no merge base with the base' 2004 feat-ld-orphan "$ld_o_rc" "$ld_o_out"
+check_contains 'the no-merge-base failure names the base and a shallow clone' \
+  'no merge base between origin/release/ld-orphan' "$ld_o_out"
+check_contains 'the no-merge-base failure says a shallow clone can cause it' 'shallow clone' "$ld_o_out"
+orphan_pr 2005 feat/ld-orphan-nr release/ld-orphan
+launch_reset
+ld_o_nr_out=$(clwt pr 2005 --no-review 2>&1)
+noreview_failure_checks 'the head has no merge base with the base' feat-ld-orphan-nr "$ld_o_nr_out" \
+  'no merge base between origin/release/ld-orphan'
+
+# Fork workflow: origin is the developer's fork, a second remote is the pull
+# request's repository (owner/project). The gh stub's `pr checkout` fetches the
+# head from origin, so the head is pushed to the fork too, and require_repo
+# derives the managed root from origin, so worktrees land under me/project.
+FORK_REMOTE="$HOME/remotes/me/project.git"
+FORK_MANAGED="$HOME/github/.worktrees/me/project"
+fork_push_head() {
+  local br sha
+  br=$(sed -n 's/^headRefName=//p' "$CLWT_GH_PRS/$1")
+  sha=$(sed -n 's/^headRefOid=//p' "$CLWT_GH_PRS/$1")
+  git -C "$SCRATCH_PUSH" push -q -f "$FORK_REMOTE" "$sha:refs/heads/$br"
+}
+fork_origin_on() { (cd "$PRIMARY" && git remote set-url origin "$FORK_REMOTE"); }
+fork_cleanup() {
+  restore_origin
+  git -C "$PRIMARY" remote remove upstream >/dev/null 2>&1
+  local br
+  for br in "$@"; do
+    git -C "$PRIMARY" worktree remove --force "$FORK_MANAGED/${br//\//-}" >/dev/null 2>&1
+    git -C "$PRIMARY" branch -D "$br" >/dev/null 2>&1
+    git -C "$PRIMARY" update-ref -d "refs/remotes/origin/$br" >/dev/null 2>&1
+  done
+}
+ld_f0=$(release_base release/ld-fork-base)
+ld_f1=$(commit_adding_path "$ld_f0" 'ld-upstream-only.txt' 'upstream only change')
+push_and_print release/ld-fork-base "$ld_f1" >/dev/null
+[ -d "$FORK_REMOTE" ] || git clone -q --bare "$REMOTE" "$FORK_REMOTE"
+git --git-dir="$FORK_REMOTE" update-ref refs/heads/release/ld-fork-base "$ld_f0"
+base_pr_file 2006 feat/ld-fork-head release/ld-fork-base "$ld_f1" 'ld-fork-pr.txt' 'fork workflow change'
+fork_push_head 2006
+check_equals "fixture: origin's base branch is behind the pull request repository's base branch" \
+  "$ld_f0|$ld_f1" \
+  "$(git --git-dir="$FORK_REMOTE" rev-parse refs/heads/release/ld-fork-base)|$(git --git-dir="$REMOTE" rev-parse refs/heads/release/ld-fork-base)"
+fork_origin_on
+git -C "$PRIMARY" remote add upstream "$REMOTE"
+check_equals 'fixture: origin is the fork and upstream is the pull request repository' \
+  "$FORK_REMOTE|$REMOTE" \
+  "$(git -C "$PRIMARY" remote get-url origin)|$(git -C "$PRIMARY" remote get-url upstream)"
+launch_reset
+ld_fork_out=$(clwt pr 2006 2>&1)
+ld_fork_rc=$?
+check_equals 'the fork-workflow checkout and context fetch succeeded' '0' "$ld_fork_rc"
+ld_fork_diff=$(diff_section "$(pr_context_path feat-ld-fork-head)")
+check_contains 'fixture: the fork-workflow context file has the pull request change' 'ld-fork-pr.txt' "$ld_fork_diff"
+check_not_contains 'pr diff section is computed against the pull request repository'"'"'s base when origin is a fork' \
+  'ld-upstream-only.txt' "$ld_fork_diff"
+fork_cleanup feat/ld-fork-head
+git -C "$PRIMARY" update-ref -d refs/remotes/origin/release/ld-fork-base >/dev/null 2>&1
+
+# No remote is the pull request's repository (origin is the fork, no upstream).
+ld_nr_base=$(release_base release/ld-noremote)
+base_pr 2007 feat/ld-noremote release/ld-noremote "$ld_nr_base"
+base_pr 2008 feat/ld-noremote-nr release/ld-noremote "$ld_nr_base"
+fork_push_head 2007
+fork_push_head 2008
+fork_origin_on
+check_fails 'fixture: no remote is owner/project' \
+  git -C "$PRIMARY" remote get-url upstream
+launch_reset
+ld_nr_out=$(clwt pr 2007 2>&1)
+ld_nr_rc=$?
+check 'the checkout succeeded before the remote step was reached' \
+  test -d "$FORK_MANAGED/feat-ld-noremote"
+context_failure_checks 'no remote is the pull request'"'"'s repository' 2007 feat-ld-noremote "$ld_nr_rc" "$ld_nr_out"
+check_contains 'the no-remote failure names the repository' 'no git remote is owner/project' "$ld_nr_out"
+launch_reset
+ld_nr_nr_out=$(clwt pr 2008 --no-review 2>&1)
+check 'the checkout succeeded under --no-review before the remote step' \
+  test -d "$FORK_MANAGED/feat-ld-noremote-nr"
+noreview_failure_checks 'no remote is the pull request'"'"'s repository' feat-ld-noremote-nr "$ld_nr_nr_out" \
+  'no git remote is owner/project'
+fork_cleanup feat/ld-noremote feat/ld-noremote-nr
+
+section 'pr one base fetch'
+
+# Counts the fetches whose refspec names one base. The gh stub's checkout
+# fetches only the head, so any base-refspec fetch comes from clwt's own calls.
+COUNTGIT="$TMP/countgit"
+FETCH_COUNT_LOG="$TMP/base-fetch-count.log"
+mkdir -p "$COUNTGIT"
+cat >"$COUNTGIT/git" <<STUB
+#!/usr/bin/env bash
+is_fetch=0
+for a in "\$@"; do
+  [ "\$a" = fetch ] && is_fetch=1
+done
+if [ "\$is_fetch" = 1 ]; then
+  printf '%s\n' "\$*" >>"$FETCH_COUNT_LOG"
+fi
+exec $(command -v git) "\$@"
+STUB
+chmod +x "$COUNTGIT/git"
+base_fetch_count() { grep -c -F -- "+refs/heads/$1:refs/remotes/" "$FETCH_COUNT_LOG" || true; }
+
+of_base=$(release_base release/of-review)
+base_pr 4001 feat/of-review release/of-review "$of_base"
+: >"$FETCH_COUNT_LOG"
+launch_reset
+PATH="$COUNTGIT:$PATH" clwt_in "$PRIMARY" pr 4001 >/dev/null 2>&1
+check_equals 'pr fetches the base branch once per run' 1 "$(base_fetch_count release/of-review)"
+check_equals 'fixture: the counted run reached the guard and started the review' \
+  "$(review_prompt_for 4001 feat-of-review)" "$(launched_arg_list | tail -2)"
+
+of_nr_base=$(release_base release/of-noreview)
+base_pr 4002 feat/of-noreview release/of-noreview "$of_nr_base"
+: >"$FETCH_COUNT_LOG"
+launch_reset
+PATH="$COUNTGIT:$PATH" clwt_in "$PRIMARY" pr 4002 --no-review >/dev/null 2>&1
+check_equals 'pr --no-review fetches the base branch once per run' 1 "$(base_fetch_count release/of-noreview)"
+check 'fixture: the counted --no-review run wrote the context file' test -f "$(pr_context_path feat-of-noreview)"
+
+# The guard's name-only diff decides whether a pull request changes .claude.
+# The content diff in write_pr_context must still succeed, so only the guard's
+# call fails.
+of_dg_base=$(release_base release/of-guard-diff)
+base_pr 4003 feat/of-guard-diff release/of-guard-diff "$of_dg_base"
+make_failing_git '--name-only'
+launch_reset
+of_dg_out=$(clwt_with_failing_git pr 4003 2>&1)
+rm -f "$FAILGIT/git"
+check 'fixture: the content diff succeeded, so the context file exists' test -f "$(pr_context_path feat-of-guard-diff)"
+check_contains 'pr withholds the review when the guard'"'"'s name-only diff fails' \
+  'could not be diffed against its merge base' "$of_dg_out"
+assert_review_skipped 4003 "when the guard's name-only diff fails"
+
+# origin is a fork WITHOUT the base branch; the pull request's repository is a
+# second remote that has it. A guard reading refs/remotes/origin/<base> would
+# fetch it from the fork, fail, and withhold a pull request that changes
+# nothing under .claude.
+of_fk_base=$(release_base release/of-fork-nobase)
+base_pr 4004 feat/of-fork-nobase release/of-fork-nobase "$of_fk_base"
+fork_push_head 4004
+check_fails "fixture: origin's repository has no such base branch" \
+  git --git-dir="$FORK_REMOTE" rev-parse --verify --quiet "refs/heads/release/of-fork-nobase"
+check_equals 'fixture: the pull request repository has the base branch' "$of_fk_base" \
+  "$(git --git-dir="$REMOTE" rev-parse refs/heads/release/of-fork-nobase)"
+fork_origin_on
+git -C "$PRIMARY" remote add upstream "$REMOTE"
+launch_reset
+clwt pr 4004 >/dev/null 2>&1
+check_equals 'pr starts the review in a fork-workflow clone' \
+  "$(review_prompt_for 4004 feat-of-fork-nobase)" "$(launched_arg_list | tail -2)"
+fork_cleanup feat/of-fork-nobase
 
 section 'pr skipped-review pause'
 
@@ -3846,17 +4134,19 @@ shadow_fake_diff_out=$(clwt pr 955 2>&1)
 check_contains 'a description containing a fake ## Diff section does not hide a real .claude change' \
   'touches a path under .claude' "$shadow_fake_diff_out"
 
-# A plain pull request with nothing under .claude at all, but the guard's own
-# git calls are broken — fails closed exactly like a confirmed match, never
-# read as "safe to send".
+# A plain pull request with nothing under .claude at all, but git cannot
+# compute the merge base. write_pr_context runs that step first, so it is a
+# failed context fetch, never read as "safe to send".
 pr_meta 956 feat/shadow-mergebase-fail false
 make_failing_git 'merge-base'
 launch_reset
 shadow_mergebase_fail_out=$(clwt_with_failing_git pr 956 2>&1)
-check_contains 'pr withholds the review prompt when merge-base cannot be computed' \
-  'merge base' "$shadow_mergebase_fail_out"
-check 'pr still launches when merge-base cannot be computed' \
-  test -d "$MANAGED/feat-shadow-mergebase-fail"
+shadow_mergebase_fail_rc=$?
+context_failure_checks 'git cannot compute the merge base' 956 feat-shadow-mergebase-fail \
+  "$shadow_mergebase_fail_rc" "$shadow_mergebase_fail_out"
+check_contains 'a merge-base failure names the merge base step' 'no merge base between origin/main' "$shadow_mergebase_fail_out"
+check_contains "pr shows git's error text when the merge base fails" \
+  'fatal: simulated git failure' "$shadow_mergebase_fail_out"
 rm -f "$FAILGIT/git"
 
 # The base branch already having .claude, untouched by THIS pull request,
@@ -3946,17 +4236,16 @@ shadow_stale_out=$(clwt pr 970 2>&1)
 check_contains 'pr withholds the review prompt when the PR still carries a .claude file the base has since changed' \
   'carries a .claude tree that differs from origin/main; rebase onto the current base to get the review prompt' "$shadow_stale_out"
 
-# The base does not exist on origin, so the fetch fails first and its reason is
-# the one reported; the guard's own resolve branch is covered in 'pr base fetch'.
+# The base does not exist on origin: a failed context fetch.
 pr_meta 971 feat/shadow-base-missing false
 pr_context_base_missing 971
 launch_reset
 shadow_base_missing_out=$(clwt pr 971 2>&1)
-check_contains 'pr withholds the review prompt with the fetch-failure reason when the base is missing on origin' \
-  'could not fetch' "$shadow_base_missing_out"
+shadow_base_missing_rc=$?
+context_failure_checks 'the base is missing on origin' 971 feat-shadow-base-missing \
+  "$shadow_base_missing_rc" "$shadow_base_missing_out"
 check_contains 'the fetch-failure reason names the missing base' \
   'origin/feat/this-base-branch-does-not-exist' "$shadow_base_missing_out"
-check 'pr still launches when the base ref cannot be fetched' test -n "$(launched pwd)"
 
 # A symlink the base branch already ships, that the pull request's own diff
 # never touches at all, bypasses both checks above: the diff scan sees no
@@ -4953,16 +5242,22 @@ check_fails 'the reused worktree head really did change' \
 # Description is empty only when BOTH title and body are empty — a PR with
 # a title but no body still has something worth showing.
 
-pr_meta 854 feat/ctx-empty false
+# The head IS the base tip, so the merge base equals the head and git prints
+# an empty diff.
+ctx_empty_base=$(release_base release/ctx-empty)
+base_pr_same 854 feat/ctx-empty release/ctx-empty "$ctx_empty_base"
 pr_title 854 ''
 pr_body 854 ''
-pr_diff 854 ''
 launch_reset
 clwt pr 854 >/dev/null 2>&1
 ctx_empty=$(pr_context_path feat-ctx-empty)
 none_count=$(awk '/^## (Description|Conversation comments|Diff)$/{getline; if ($0 == "(none)") c++} END{print c + 0}' "$ctx_empty")
 check_equals 'pr renders (none) for an empty title+body description, empty comments, and empty diff' \
   '3' "$none_count"
+check_equals 'fixture: the head equals the merge base' "$ctx_empty_base" \
+  "$(git -C "$PRIMARY" merge-base "$ctx_empty_base" "$(sed -n 's/^- Head commit: //p' "$ctx_empty")")"
+check_equals 'pr diff section is (none) when the head equals the merge base' \
+  '(none)' "$(section_first_line "$ctx_empty" Diff)"
 
 pr_meta 8854 feat/ctx-title-only false
 pr_body 8854 ''
@@ -5001,14 +5296,18 @@ check_contains 'pr fences a description containing a triple-backtick line so it 
 # shell's own `grep` is a wrapper that wraps ugrep instead, which is lenient
 # here — but that wrapper is a shell FUNCTION, never inherited by a `bash
 # script.sh` subprocess, so it is not what the suite's own invocations see.
-pr_meta 8856 feat/ctx-fence-invalid-utf8 false
-pr_diff 8856 "$(printf '\xffbackticks: `````\nend')"
+ctx_utf8_base=$(release_base release/ctx-utf8)
+base_pr_file 8856 feat/ctx-fence-invalid-utf8 release/ctx-utf8 "$ctx_utf8_base" ctx-utf8.txt \
+  "$(printf '\xffbackticks: `````\nend')"
 launch_reset
 clwt pr 8856 >/dev/null 2>&1
 ctx_fence_utf8=$(pr_context_path feat-ctx-fence-invalid-utf8)
 diff_fence_utf8=$(awk '/^## Diff$/{getline; print; exit}' "$ctx_fence_utf8")
 check_equals 'pr fences a diff line with an invalid UTF-8 byte and a long backtick run' \
   '``````' "$diff_fence_utf8"
+# Without this the fence check could pass on a diff that never held the line.
+check 'fixture: the diff section holds the invalid byte and the backtick run' \
+  env LC_ALL=C grep -qF "$(printf '+\377backticks: `````')" "$ctx_fence_utf8"
 
 # --- fence_for's own awk scan failing aborts the render, not a silently
 # under-sized (or stale) fence ------------------------------------------------
@@ -5045,8 +5344,9 @@ exec "$CLWT_TEST_REAL_AWK" "$@"
 STUB
 chmod +x "$broken_awk_dir/awk"
 
-pr_meta 8868 feat/ctx-fence-awk-fails false
-pr_diff 8868 'CLWT_TEST_TRIGGER_AWK_FAIL'
+ctx_awk_base=$(release_base release/ctx-awk)
+base_pr_file 8868 feat/ctx-fence-awk-fails release/ctx-awk "$ctx_awk_base" ctx-awk.txt \
+  'CLWT_TEST_TRIGGER_AWK_FAIL'
 launch_reset
 fence_awk_fail_out=$(CLWT_TEST_REAL_AWK="$real_awk" PATH="$broken_awk_dir:$PATH" clwt pr 8868 2>&1)
 fence_awk_fail_rc=$?
@@ -5181,18 +5481,78 @@ check 'pr leaves no pr-context.md for a non-numeric count' \
 # --- a hard gh failure names --no-review and launches nothing --------------
 
 pr_meta 862 feat/ctx-diff-fails false
-pr_diff_fails 862
+make_failing_git 'diff'
 launch_reset
-diff_fail_out=$(clwt pr 862 2>&1)
+diff_fail_out=$(clwt_with_failing_git pr 862 2>&1)
 diff_fail_rc=$?
-check 'pr exits non-zero when gh pr diff fails' test "$diff_fail_rc" -ne 0
-check_contains 'that failure names --no-review' '--no-review' "$diff_fail_out"
-check 'pr leaves no pr-context.md when gh pr diff fails' \
-  test ! -f "$(pr_context_path feat-ctx-diff-fails)"
-check 'pr leaves no temp context file when gh pr diff fails' \
-  test -z "$(find "$(pr_session_dir feat-ctx-diff-fails)" -maxdepth 1 -name '.pr-context.*' 2>/dev/null)"
-check 'pr never launches claude when gh pr diff fails' \
-  test -z "$(launched pwd)"
+rm -f "$FAILGIT/git"
+context_failure_checks 'git diff fails' 862 feat-ctx-diff-fails "$diff_fail_rc" "$diff_fail_out"
+check_contains "pr shows git's error text when git diff fails" \
+  'fatal: simulated git failure' "$diff_fail_out"
+check_contains 'pr names the failing step when git diff fails' 'git diff failed' "$diff_fail_out"
+
+# --- gh's own error text reaches the terminal when a context call fails ----
+
+pr_meta 872 feat/ctx-err-view false
+pr_view_fails 872 'view-marker: HTTP 502'
+launch_reset
+err_view_out=$(clwt pr 872 2>&1)
+check_contains "pr shows gh's error text when the context view fails" \
+  'view-marker: HTTP 502' "$err_view_out"
+
+pr_meta 873 feat/ctx-err-api false
+pr_api_fails 873 'api-marker: HTTP 403'
+launch_reset
+err_api_out=$(clwt pr 873 2>&1)
+check_contains "pr shows gh's error text when the review-comments call fails" \
+  'api-marker: HTTP 403' "$err_api_out"
+
+pr_meta 874 feat/ctx-err-recheck false
+pr_recheck_fails 874 'recheck-marker: HTTP 504'
+launch_reset
+err_recheck_out=$(clwt pr 874 2>&1)
+check_contains "pr shows gh's error text when the head re-check fails" \
+  'recheck-marker: HTTP 504' "$err_recheck_out"
+
+# The capture-file cleanup checks run under --no-review on purpose: in review
+# mode die fires the EXIT trap, which would remove the file even with
+# abort_pr_context's removal missing; --no-review goes on to exec claude, so
+# no trap runs.
+pr_err_files() { find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'clwt-pr-err.*' 2>/dev/null | sort; }
+pr_meta 875 feat/ctx-err-noreview false
+pr_view_fails 875 'noreview-marker: HTTP 500'
+launch_reset
+err_files_before=$(pr_err_files)
+err_noreview_out=$(clwt pr 875 --no-review 2>&1)
+err_files_after=$(pr_err_files)
+check_contains "pr --no-review warns with gh's error text when the context view fails" \
+  'noreview-marker: HTTP 500' "$err_noreview_out"
+check_equals 'pr --no-review leaves no stderr capture file after a failed context fetch' \
+  "$err_files_before" "$err_files_after"
+
+pr_meta 876 feat/ctx-err-escape false
+pr_view_fails 876 "$(printf 'esc-marker \033[31mred\033[0m tail-text')"
+launch_reset
+err_escape_out=$(clwt pr 876 2>&1)
+check_not_contains 'pr removes the escape byte from a failing command'"'"'s error text' \
+  "$(printf '\033')" "$err_escape_out"
+check_contains 'pr keeps the rest of that error text' \
+  'esc-marker [31mred[0m tail-text' "$err_escape_out"
+
+pr_meta 877 feat/ctx-err-quiet false
+pr_view_stderr 877 'quiet-marker: deprecation notice'
+launch_reset
+err_quiet_out=$(clwt pr 877 2>&1)
+check_not_contains 'pr prints no gh stderr when the context view succeeds' \
+  'quiet-marker' "$err_quiet_out"
+
+pr_meta 878 feat/ctx-err-success false
+launch_reset
+err_files_before=$(pr_err_files)
+clwt pr 878 --no-review >/dev/null 2>&1
+err_files_after=$(pr_err_files)
+check_equals 'pr leaves no stderr capture file after a successful run' \
+  "$err_files_before" "$err_files_after"
 
 # --- a stale pr-context.md is removed before a failing retry ----------------
 
@@ -5201,10 +5561,10 @@ launch_reset
 clwt pr 863 >/dev/null 2>&1
 check 'a stale pr-context.md exists before the failing retry' \
   test -f "$(pr_context_path feat-ctx-stale)"
-pr_diff_fails 863
+pr_context_base_missing 863
 launch_reset
 clwt pr 863 >/dev/null 2>&1 || true
-check 'pr removes a stale pr-context.md before fetching, so a failed fetch leaves none' \
+check 'pr removes a stale pr-context.md when the base branch cannot be fetched' \
   test ! -f "$(pr_context_path feat-ctx-stale)"
 
 # --- a stale pr-context.md that cannot be removed fails loudly -------------
@@ -5240,12 +5600,11 @@ rm -rf "$stale_dir_path"
 # CLWT_PR_CONTEXT_TMP never wired into cleanup_on_exit at all. The only way
 # to exercise the trap itself is to kill the process while it is blocked
 # mid-fetch, before any explicit cleanup runs. Mutation check: dropping
-# `"${CLWT_PR_CONTEXT_TMP:-}" "${CLWT_PR_CHECKS_ERR_FILE:-}"` from
-# cleanup_on_exit's `rm -f` line leaves the temp file behind here, while
-# every other context-file test still passes.
+# `"${CLWT_PR_CONTEXT_TMP:-}"` from cleanup_on_exit's `rm -f` line leaves the
+# temp file behind here, while every other context-file test still passes.
 
 pr_meta 869 feat/ctx-trap-kill false
-pr_diff_hang 869
+pr_checks_hang 869
 launch_reset
 clwt pr 869 >"$TMP/clwt-trap-kill.out" 2>&1 &
 trap_pid=$!
@@ -5273,7 +5632,7 @@ check 'the temp context file exists while the fetch is blocked mid-flight' \
 script_pid=$(pgrep -o -f "$CLWT pr 869")
 kill -TERM "${script_pid:-$trap_pid}" 2>/dev/null
 wait "$trap_pid" 2>/dev/null
-pr_diff_resume 869
+pr_checks_resume 869
 check 'killing clwt mid-fetch leaves no temp context file behind (the EXIT trap cleaned it up)' \
   test -z "$(find "$trap_session_dir" -maxdepth 1 -name '.pr-context.*' 2>/dev/null)"
 rm -f "$TMP/clwt-trap-kill.out"
@@ -5285,12 +5644,11 @@ git -C "$PRIMARY" worktree remove --force "$MANAGED/feat-ctx-trap-kill" >/dev/nu
 git -C "$PRIMARY" branch -D feat/ctx-trap-kill >/dev/null 2>&1
 
 # --- killing clwt mid-checks relies on the EXIT trap too, for the OTHER
-# temp file cleanup_on_exit registers (CLWT_PR_CHECKS_ERR_FILE) — the
-# trap-kill test above only ever exercises CLWT_PR_CONTEXT_TMP, because by
-# the time the diff call (where IT hangs) runs, the checks call is already
-# done and CLWT_PR_CHECKS_ERR_FILE has already been cleared. Mutation check:
-# dropping "${CLWT_PR_CHECKS_ERR_FILE:-}" from cleanup_on_exit's `rm -f`
-# line leaves the checks error temp file behind here while the trap-kill
+# temp file cleanup_on_exit registers (CLWT_PR_ERR_FILE) — the trap-kill
+# test above asserts only the CLWT_PR_CONTEXT_TMP file, though both live for
+# the whole function and both hang points are the same gh pr checks call.
+# Mutation check: dropping "${CLWT_PR_ERR_FILE:-}" from cleanup_on_exit's
+# `rm -f` line leaves the error capture file behind here while the trap-kill
 # test above still passes.
 
 pr_meta 870 feat/ctx-checks-trap-kill false
@@ -5302,13 +5660,13 @@ launch_reset
 # THIS run's file. Snapshotting what already matches before launching, and
 # only accepting a name absent from that snapshot, is what makes this
 # specific to the file clwt just created.
-checks_err_before=$(find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'clwt-pr-checks-err.*' 2>/dev/null)
+checks_err_before=$(find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'clwt-pr-err.*' 2>/dev/null)
 clwt pr 870 >"$TMP/clwt-checks-trap-kill.out" 2>&1 &
 checks_trap_pid=$!
 waited=0
 checks_err_file=''
 while [ "$waited" -lt 100 ]; do
-  checks_err_after=$(find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'clwt-pr-checks-err.*' 2>/dev/null)
+  checks_err_after=$(find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'clwt-pr-err.*' 2>/dev/null)
   checks_err_file=$(comm -13 <(printf '%s\n' "$checks_err_before" | sort) <(printf '%s\n' "$checks_err_after" | sort) | head -1)
   [ -n "$checks_err_file" ] && break
   sleep 0.1
@@ -5331,7 +5689,7 @@ git -C "$PRIMARY" branch -D feat/ctx-checks-trap-kill >/dev/null 2>&1
 # move INTO, even though it is a symlink pointing at one -----------------
 
 pr_meta 871 feat/ctx-symlink-move false
-pr_diff_hang 871
+pr_checks_hang 871
 launch_reset
 clwt pr 871 >"$TMP/clwt-symlink-move.out" 2>&1 &
 move_pid=$!
@@ -5346,7 +5704,7 @@ mkdir -p "$evil_move_target"
 ctx_move_path=$(pr_context_path feat-ctx-symlink-move)
 rm -f "$ctx_move_path"
 ln -s "$evil_move_target" "$ctx_move_path"
-pr_diff_resume 871
+pr_checks_resume 871
 wait "$move_pid"
 move_rc=$?
 check 'pr still succeeds when a symlink is planted at pr-context.md mid-fetch' \
@@ -5502,6 +5860,271 @@ check_contains 'remove names the symlinked session folder specifically' \
 check 'a symlinked session folder leaves its target untouched on removal' \
   test -z "$(ls -A "$evil_rm_name" 2>/dev/null)"
 rm -f "$sessions_dir/feat-ctx-rm-symlink-name"
+
+# --- the diff text does not depend on git configuration or PR attributes ----
+#
+# The diff runs where git finds no .gitattributes, with every option that a
+# git setting could otherwise change pinned. Each assertion below fails if its
+# option is removed (checked by mutation).
+
+dg_numbered() { # <count> [<line-number> <replacement>]
+  local i
+  for i in $(seq 1 "$1"); do
+    if [ "$i" = "${2:-}" ]; then printf '%s\n' "$3"; else printf 'mid-%02d\n' "$i"; fi
+  done
+}
+
+dg_dirs() { find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'clwt-pr-diff.*' 2>/dev/null | sort; }
+
+# dg_git_version <git> — "major minor" of that git.
+dg_git_version() { "$1" --version | sed -n 's/^git version \([0-9]*\)\.\([0-9]*\).*/\1 \2/p'; }
+
+# dg_attr_tree_supported — attr.tree exists from git 2.42; older git ignores it.
+dg_attr_tree_supported() {
+  local major minor
+  read -r major minor <<<"$(dg_git_version git)"
+  [ "$major" -gt 2 ] || [ "$minor" -ge 42 ]
+}
+
+# --- first fixture: git configuration -----------------------------------------
+
+DG_EXT="$TMP/dg-external-diff.sh"
+DG_TEXTCONV="$TMP/dg-textconv.sh"
+printf '#!/bin/sh\necho EXT-MARKER\n' >"$DG_EXT"
+printf '#!/bin/sh\nsed "s/^/TEXTCONV-MARKER /" "$1"\n' >"$DG_TEXTCONV"
+chmod +x "$DG_EXT" "$DG_TEXTCONV"
+
+dg_b0=$(release_base release/dg-cfg)
+dg_b1=$(commit_adding_path "$dg_b0" 'cfg-mid.txt' "$(dg_numbered 12)")
+dg_b2=$(commit_adding_path "$dg_b1" 'cfg-old.txt' "$(dg_numbered 10)")
+push_and_print release/dg-cfg "$dg_b2" >/dev/null
+dg_p1=$(commit_adding_path "$dg_b2" 'cfg-mid.txt' "$(dg_numbered 12 6 'mid-06 changed')")
+dg_p2=$(commit_moving_path "$dg_p1" 'cfg-old.txt' 'cfg-new.txt' "$(dg_numbered 10 4 'mid-04 renamed')")
+push_and_print feat/dg-cfg "$dg_p2" >/dev/null
+write_pr_meta 3001 feat/dg-cfg false "$dg_p2"
+pr_base 3001 release/dg-cfg
+
+printf 'cfg-mid.txt diff=dgmark\n' >"$PRIMARY/.git/info/attributes"
+git config --file "$GIT_CONFIG_GLOBAL" diff.noprefix true
+git config --file "$GIT_CONFIG_GLOBAL" color.ui always
+git config --file "$GIT_CONFIG_GLOBAL" diff.external "$DG_EXT"
+git config --file "$GIT_CONFIG_GLOBAL" diff.context 0
+git config --file "$GIT_CONFIG_GLOBAL" diff.renames false
+git config --file "$GIT_CONFIG_GLOBAL" diff.dgmark.textconv "$DG_TEXTCONV"
+launch_reset
+clwt pr 3001 >/dev/null 2>&1
+dg_cfg_ctx=$(pr_context_path feat-dg-cfg)
+dg_cfg_diff=$(diff_section "$dg_cfg_ctx")
+dg_cfg_plain=$(git -C "$PRIMARY" diff "$dg_b2" "$dg_p2" 2>&1)
+dg_cfg_noext=$(git -C "$PRIMARY" diff --no-ext-diff "$dg_b2" "$dg_p2" 2>&1)
+git config --file "$GIT_CONFIG_GLOBAL" --unset diff.noprefix
+git config --file "$GIT_CONFIG_GLOBAL" --unset color.ui
+git config --file "$GIT_CONFIG_GLOBAL" --unset diff.external
+git config --file "$GIT_CONFIG_GLOBAL" --unset diff.context
+git config --file "$GIT_CONFIG_GLOBAL" --unset diff.renames
+git config --file "$GIT_CONFIG_GLOBAL" --unset diff.dgmark.textconv
+rm -f "$PRIMARY/.git/info/attributes"
+
+check_equals 'fixture: the head of the configuration pull request is the one clwt wrote' \
+  "$dg_p2" "$(sed -n 's/^- Head commit: //p' "$dg_cfg_ctx")"
+check_contains 'fixture: git diff in the primary prints the external marker without --no-ext-diff' \
+  'EXT-MARKER' "$dg_cfg_plain"
+check_contains 'fixture: git diff --no-ext-diff in the primary prints the textconv marker' \
+  'TEXTCONV-MARKER' "$dg_cfg_noext"
+check_contains 'fixture: git diff --no-ext-diff in the primary prints an escape byte under color.ui=always' \
+  "$(printf '\033')" "$dg_cfg_noext"
+check_not_contains 'fixture: git diff --no-ext-diff in the primary uses no a/ prefix under diff.noprefix' \
+  'a/cfg-mid.txt' "$dg_cfg_noext"
+check_contains 'pr diff section keeps a/ and b/ prefixes under diff.noprefix' \
+  'diff --git a/cfg-mid.txt b/cfg-mid.txt' "$dg_cfg_diff"
+check_contains 'fixture: the configuration pull request diff holds the changed line' \
+  '+mid-06 changed' "$dg_cfg_diff"
+check_not_contains 'pr diff section has no external diff marker' 'EXT-MARKER' "$dg_cfg_diff"
+check_not_contains 'pr diff section has no textconv marker' 'TEXTCONV-MARKER' "$dg_cfg_diff"
+check_not_contains 'pr diff section has no escape byte under color.ui=always' \
+  "$(printf '\033')" "$dg_cfg_diff"
+# The renamed file's hunk also holds mid-01..mid-07, so only the cfg-mid.txt hunk is checked,
+# without its @@ line, which ends in git's function context (mid-02).
+dg_cfg_mid=$(printf '%s\n' "$dg_cfg_diff" | awk '/^diff --git/ { in_mid = ($3 == "a/cfg-mid.txt") } in_mid && !/^@@/')
+check_contains 'pr diff section has 3 context lines before the change under diff.context=0' \
+  ' mid-03' "$dg_cfg_mid"
+check_contains 'pr diff section has 3 context lines after the change under diff.context=0' \
+  ' mid-09' "$dg_cfg_mid"
+check_not_contains 'pr diff section has no fourth context line before the change' ' mid-02' "$dg_cfg_mid"
+check_not_contains 'pr diff section has no fourth context line after the change' ' mid-10' "$dg_cfg_mid"
+check_contains 'pr diff section shows a rename under diff.renames=false' \
+  'rename from cfg-old.txt' "$dg_cfg_diff"
+
+# --- second fixture: a .gitattributes the pull request ships --------------------
+
+dg_pa_b=$(commit_adding_path "$(release_base release/dg-pa)" 'pa-text.txt' "$(dg_numbered 8)")
+push_and_print release/dg-pa "$dg_pa_b" >/dev/null
+dg_pa_1=$(commit_adding_path "$dg_pa_b" 'pa-text.txt' "$(dg_numbered 8 5 'mid-05 pa changed')")
+dg_pa_head=$(commit_adding_path "$dg_pa_1" '.gitattributes' '* -diff')
+push_and_print feat/dg-pa "$dg_pa_head" >/dev/null
+write_pr_meta 3002 feat/dg-pa false "$dg_pa_head"
+pr_base 3002 release/dg-pa
+launch_reset
+clwt pr 3002 >/dev/null 2>&1
+dg_pa_diff=$(diff_section "$(pr_context_path feat-dg-pa)")
+dg_pa_worktree=$(git -C "$MANAGED/feat-dg-pa" diff "$dg_pa_b" "$dg_pa_head" 2>&1)
+check_equals 'fixture: the pull request ships .gitattributes with * -diff' \
+  '* -diff' "$(git -C "$MANAGED/feat-dg-pa" show "$dg_pa_head:.gitattributes")"
+check_contains 'fixture: git diff in the PR worktree hides the change' 'Binary files' "$dg_pa_worktree"
+check_contains 'pr diff section holds the changed line when the pull request ships * -diff' \
+  '+mid-05 pa changed' "$dg_pa_diff"
+check_not_contains 'pr diff section has no Binary files line when the pull request ships * -diff' \
+  'Binary files' "$dg_pa_diff"
+
+# --- third fixture: a .gitattributes checked out in the primary ----------------
+
+dg_pr_b1=$(commit_adding_path "$(release_base release/dg-prim)" 'prim-attr.txt' "$(dg_numbered 8)")
+dg_pr_b2=$(commit_adding_path "$dg_pr_b1" '.gitattributes' 'prim-attr.txt -diff')
+push_and_print release/dg-prim "$dg_pr_b2" >/dev/null
+dg_pr_h1=$(commit_adding_path "$dg_pr_b2" 'prim-attr.txt' "$(dg_numbered 8 5 'mid-05 prim changed')")
+push_and_print feat/dg-prim "$dg_pr_h1" >/dev/null
+write_pr_meta 3003 feat/dg-prim false "$dg_pr_h1"
+pr_base 3003 release/dg-prim
+dg_pr_h2=$(commit_adding_path "$dg_pr_b2" 'prim-attr.txt' "$(dg_numbered 8 5 'mid-05 attr tree changed')")
+push_and_print feat/dg-prim-tree "$dg_pr_h2" >/dev/null
+write_pr_meta 3004 feat/dg-prim-tree false "$dg_pr_h2"
+pr_base 3004 release/dg-prim
+
+dg_prim_branch=$(git -C "$PRIMARY" symbolic-ref --short HEAD)
+git -C "$PRIMARY" fetch -q origin release/dg-prim feat/dg-prim-tree
+git -C "$PRIMARY" switch -q --detach "$dg_pr_b2"
+check_equals 'fixture: the primary checkout holds the -diff attribute for the file' \
+  'prim-attr.txt -diff' "$(cat "$PRIMARY/.gitattributes")"
+launch_reset
+clwt pr 3003 >/dev/null 2>&1
+dg_prim_diff=$(diff_section "$(pr_context_path feat-dg-prim)")
+dg_prim_plain=$(git -C "$PRIMARY" diff "$dg_pr_b2" "$dg_pr_h1" 2>&1)
+check_contains 'fixture: git diff in the primary hides the change' 'Binary files' "$dg_prim_plain"
+check_contains 'pr diff section holds the changed line when the primary checkout marks the file -diff' \
+  '+mid-05 prim changed' "$dg_prim_diff"
+
+if dg_attr_tree_supported; then
+  git config --file "$GIT_CONFIG_GLOBAL" attr.tree HEAD
+  dg_tree_empty=$(mktemp -d "$TMP/dg-attr-tree.XXXXXX")
+  dg_tree_bare=$(git -C "$dg_tree_empty" --git-dir="$PRIMARY/.git" --work-tree="$dg_tree_empty" \
+    diff "$dg_pr_b2" "$dg_pr_h2" -- 2>&1)
+  rmdir "$dg_tree_empty"
+  launch_reset
+  clwt pr 3004 >/dev/null 2>&1
+  dg_tree_diff=$(diff_section "$(pr_context_path feat-dg-prim-tree)")
+  git config --file "$GIT_CONFIG_GLOBAL" --unset attr.tree
+  check_contains 'fixture: attr.tree=HEAD hides the change when the diff does not reset it' \
+    'Binary files' "$dg_tree_bare"
+  check_contains 'pr diff section holds the changed line under attr.tree=HEAD' \
+    '+mid-05 attr tree changed' "$dg_tree_diff"
+else
+  printf '  note: git older than 2.42 has no attr.tree; the attr.tree test is skipped\n'
+fi
+git -C "$PRIMARY" switch -q "$dg_prim_branch"
+check_equals 'fixture: the primary checkout is back on its own branch with no .gitattributes' \
+  "$dg_prim_branch|absent" "$(git -C "$PRIMARY" symbolic-ref --short HEAD)|$([ -e "$PRIMARY/.gitattributes" ] && echo present || echo absent)"
+
+# --- fourth fixture: .gitattributes files in the session folder ----------------
+
+dg_s0=$(release_base release/dg-sess)
+dg_s1=$(commit_adding_path "$dg_s0" 'sess-top.txt' "$(dg_numbered 6)")
+dg_s2=$(commit_adding_path "$dg_s1" 'sub/sess-nested.txt' "$(dg_numbered 6)")
+push_and_print release/dg-sess "$dg_s2" >/dev/null
+dg_sh1=$(commit_adding_path "$dg_s2" 'sess-top.txt' "$(dg_numbered 6 2 'mid-02 first run')")
+push_and_print feat/dg-sess "$dg_sh1" >/dev/null
+write_pr_meta 3005 feat/dg-sess false "$dg_sh1"
+pr_base 3005 release/dg-sess
+launch_reset
+clwt pr 3005 >/dev/null 2>&1
+dg_sess_dir=$(pr_session_dir feat-dg-sess)
+printf '* -diff\n' >"$dg_sess_dir/.gitattributes"
+mkdir -p "$dg_sess_dir/sub"
+printf 'sess-nested.txt -diff\n' >"$dg_sess_dir/sub/.gitattributes"
+dg_sh2=$(commit_adding_path "$dg_sh1" 'sess-top.txt' "$(dg_numbered 6 2 'mid-02 second run')")
+dg_sh3=$(commit_adding_path "$dg_sh2" 'sub/sess-nested.txt' "$(dg_numbered 6 3 'mid-03 nested second run')")
+push_and_print feat/dg-sess "$dg_sh3" >/dev/null
+sync_pr_metadata_oid feat/dg-sess "$dg_sh3"
+launch_reset
+clwt pr 3005 >/dev/null 2>&1
+dg_sess_ctx=$(pr_context_path feat-dg-sess)
+dg_sess_diff=$(diff_section "$dg_sess_ctx")
+check_equals 'fixture: the second run is for the updated head' \
+  "$dg_sh3" "$(sed -n 's/^- Head commit: //p' "$dg_sess_ctx")"
+check_equals 'fixture: the session folder still holds both .gitattributes files after the second run' \
+  '* -diff|sess-nested.txt -diff' "$(cat "$dg_sess_dir/.gitattributes")|$(cat "$dg_sess_dir/sub/.gitattributes")"
+check_contains 'pr diff section holds the changed lines when the session folder holds .gitattributes files' \
+  '+mid-02 second run' "$dg_sess_diff"
+check_contains 'pr diff section holds the nested changed line when the session folder holds .gitattributes files' \
+  '+mid-03 nested second run' "$dg_sess_diff"
+
+# --- the diff work folder is removed on every path ----------------------------
+#
+# The failed-fetch and interrupt checks run under --no-review on purpose: in
+# review mode die fires the EXIT trap, which would remove the folder even with
+# abort_pr_context's removal missing; --no-review goes on to exec claude, so no
+# trap runs. The interrupt test blocks git diff, the point where the folder exists.
+
+pr_meta 3006 feat/dg-clean-ok false
+launch_reset
+dg_dirs_before=$(dg_dirs)
+clwt pr 3006 >/dev/null 2>&1
+dg_dirs_after=$(dg_dirs)
+check_equals 'pr leaves no diff work folder after a successful run' "$dg_dirs_before" "$dg_dirs_after"
+
+pr_meta 3007 feat/dg-clean-fail false
+make_failing_git 'diff'
+launch_reset
+dg_dirs_before=$(dg_dirs)
+dg_fail_nr_out=$(clwt_with_failing_git pr 3007 --no-review 2>&1)
+dg_dirs_after=$(dg_dirs)
+rm -f "$FAILGIT/git"
+noreview_failure_checks 'git diff fails' feat-dg-clean-fail "$dg_fail_nr_out" \
+  'git diff failed while building pull request #3007'
+check_equals 'pr --no-review leaves no diff work folder after a failed context fetch' \
+  "$dg_dirs_before" "$dg_dirs_after"
+
+HANGGIT="$TMP/hanggit"
+mkdir -p "$HANGGIT"
+cat >"$HANGGIT/git" <<STUB
+#!/usr/bin/env bash
+for a in "\$@"; do
+  if [ "\$a" = diff ]; then
+    : >"$TMP/hanggit.blocked"
+    # Capped so an unkilled run cannot hang the suite.
+    n=0
+    while [ ! -e "$TMP/hanggit.resume" ] && [ "\$n" -lt 100 ]; do sleep 0.1; n=\$((n + 1)); done
+    break
+  fi
+done
+exec $(command -v git) "\$@"
+STUB
+chmod +x "$HANGGIT/git"
+rm -f "$TMP/hanggit.blocked" "$TMP/hanggit.resume"
+pr_meta 3008 feat/dg-clean-kill false
+launch_reset
+dg_dirs_before=$(dg_dirs)
+PATH="$HANGGIT:$PATH" clwt pr 3008 >"$TMP/clwt-dg-kill.out" 2>&1 &
+dg_kill_pid=$!
+waited=0
+while [ ! -e "$TMP/hanggit.blocked" ] && [ "$waited" -lt 150 ]; do
+  sleep 0.1
+  waited=$((waited + 1))
+done
+dg_kill_new=$(comm -13 <(printf '%s\n' "$dg_dirs_before") <(dg_dirs) | head -1)
+check 'the diff work folder exists while git diff is blocked' test -d "$dg_kill_new"
+check 'the diff work folder is empty while git diff is blocked' test -z "$(ls -A "$dg_kill_new" 2>/dev/null)"
+# Both the subshell wrapper and the script match; the EXIT trap lives in the script.
+pkill -TERM -f "$CLWT pr 3008"
+wait "$dg_kill_pid" 2>/dev/null
+: >"$TMP/hanggit.resume"
+sleep 0.3
+# A run that outlived the kill removes the folder on its success path, which
+# would pass the check below without the EXIT trap.
+check 'fixture: the interrupted run never launched claude' test -z "$(launched pwd)"
+check 'pr removes the diff work folder when interrupted' test ! -e "${dg_kill_new:-$TMP/dg-never-created}"
+rm -f "$TMP/hanggit.blocked" "$TMP/hanggit.resume" "$TMP/clwt-dg-kill.out"
+git -C "$PRIMARY" worktree remove --force "$MANAGED/feat-dg-clean-kill" >/dev/null 2>&1
+git -C "$PRIMARY" branch -D feat/dg-clean-kill >/dev/null 2>&1
 
 section 'gh stub self-checks'
 

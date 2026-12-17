@@ -95,6 +95,12 @@ gh pr diff <n>                 # the diff reviewers anchor against
   `gh issue view <num>` for its intent. Absences (no linked issue, no comments) are noted, never
   fatal.
 
+**Diff too large.** If `gh pr diff <n>` fails and its error says the diff is too large (HTTP 406,
+`too_large`, or "exceeded the maximum"), print `gh`'s error text, then print
+`⛔ Could not review (GitHub refused the diff as too large; run clwt pr <n>) (do not approve yet)`.
+Spawn no pass, skip steps 2 to 6, and post nothing. `clwt pr <n>` builds the diff locally and
+starts the review with a context file.
+
 Report what you gathered — PR intent, linked issue, existing discussion, diff scope — before the
 passes.
 

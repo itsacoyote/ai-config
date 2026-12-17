@@ -91,17 +91,24 @@ Claude read access to that folder with `--add-dir`; unless `--no-review`, it als
 one-line `/pr-review <n> <path>` startup prompt — the review is already running when the
 session opens, no typing needed. `clwt remove`/`clwt prune` delete the session folder with
 the worktree. `--no-review` skips the prompt but still writes the file; a context-fetch
-failure then only warns instead of refusing to launch. Unless `--no-review`, `clwt pr`
-first fetches the pull request's base branch from origin; if that fetch fails, it withholds
-the prompt and warns. When the review is withheld for any reason and stdin and stderr are
-both terminals, `clwt pr` waits for Enter before launching (Ctrl-D continues, Ctrl-C
+failure then only warns instead of refusing to launch. `clwt pr` builds the `## Diff`
+section with local git from the merge base, and makes no `gh pr diff` call, so a pull
+request over GitHub's diff size limit can be reviewed. It first fetches the pull request's
+base branch, also under `--no-review`, from the remote whose URL is the pull request's own
+repository (`origin` when it matches). A missing matching remote, a failed base fetch, or a
+failed merge base or diff is a failed context fetch: review mode exits non-zero, and
+`--no-review` warns and launches with no context file. The reasons are in
+[ADR 0021](../../../docs/decisions/0021-clwt-local-pr-diff.md). A failing command's own error
+text is shown, only on failure. The `.claude` guard below uses the same base commit and merge
+base as the diff and fetches nothing itself. When the review is withheld for any reason and
+stdin and stderr are both terminals, `clwt pr` waits for Enter before launching (Ctrl-D continues, Ctrl-C
 cancels). Claude ranks a project subagent
 (`.claude/agents/<name>.md`) ABOVE a personal one of the same name — the opposite of its
 skill precedence — so a PR shipping its own `.claude/agents/reviewer.md` (or any other
 pass's subagent) could otherwise replace that pass of the review silently. `clwt pr`
 withholds the startup prompt (warning, not refusing to launch) when the PR's diff touches
 the top-level `.claude` directory, failing closed on a symlinked entry, a non-ASCII
-top-level name it cannot safely fold, or a base branch it cannot resolve; `--no-review`
+top-level name it cannot safely fold, or a `.claude` diff it cannot compute; `--no-review`
 skips this guard entirely, since no prompt is sent either way. The guard cannot stop a PR
 from changing a root `CLAUDE.md` the session loads at startup; the fork warning `clwt`
 prints at launch is the only signal of that, so treat a fork PR's own `pr <n>` launch with

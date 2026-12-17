@@ -26,9 +26,11 @@ warn() { printf '%s: warning: %s\n' "$PROGRAM" "$*" >&2; }
 CLWT_LIST_FILE=''
 CLWT_PR_FETCH_WORKTREE=''
 CLWT_PR_CONTEXT_TMP=''
-CLWT_PR_CHECKS_ERR_FILE=''
+CLWT_PR_ERR_FILE=''
+CLWT_PR_DIFF_DIR=''
 cleanup_on_exit() {
-  rm -f "${CLWT_LIST_FILE:-}" "${CLWT_PR_CONTEXT_TMP:-}" "${CLWT_PR_CHECKS_ERR_FILE:-}"
+  rm -f "${CLWT_LIST_FILE:-}" "${CLWT_PR_CONTEXT_TMP:-}" "${CLWT_PR_ERR_FILE:-}"
+  [[ -z ${CLWT_PR_DIFF_DIR:-} ]] || rmdir "$CLWT_PR_DIFF_DIR" >/dev/null 2>&1 || true
   if [[ -n ${CLWT_PR_FETCH_WORKTREE:-} ]]; then
     git worktree remove --force "$CLWT_PR_FETCH_WORKTREE" >/dev/null 2>&1 || true
     rmdir "$CLWT_PR_FETCH_WORKTREE" >/dev/null 2>&1 || true
@@ -88,13 +90,17 @@ flag.
 granted to claude via `--add-dir`; unless `--no-review`, it also sends a
 one-line startup prompt telling it to review that file. `clwt remove`/`clwt
 prune` delete the file with the worktree. `--no-review` skips the prompt but
-still writes the file; a context-fetch failure then only warns instead of
-refusing to launch. A symlink, containment, or mkdir refusal on the session
+still writes the file (and so still fetches the base branch); a context-fetch
+failure then only warns instead of refusing to launch. A symlink, containment, or mkdir refusal on the session
 folder itself stays fatal either way — that signals tampering, not a
 transient fetch failure.
 
-Unless `--no-review`, `clwt pr` first fetches the pull request's base branch
-from origin; if that fetch fails, it withholds the prompt and warns.
+`clwt pr` builds the context file's diff with local git: it fetches the pull
+request's base branch from the remote whose URL is the pull request's own
+repository (origin when it matches), then diffs from the merge base to the head
+commit. No matching remote, or a failed base fetch, merge base, or diff, is a
+context-fetch failure: it stops the launch, and under `--no-review` it only
+warns.
 When the review is withheld for any reason and stdin and stderr are both
 terminals, `clwt pr` waits for Enter before launching (Ctrl-D continues,
 Ctrl-C cancels).
@@ -702,8 +708,8 @@ valid_pr_author() {
 }
 
 remote_matches_identity() {
-  local remote=$1 wanted_owner=$2 wanted_repo=$3 url rest found_owner found_repo
-  if ! url=$(git remote get-url "$remote" 2>/dev/null); then
+  local remote=$1 wanted_owner=$2 wanted_repo=$3 dir=${4:-.} url rest found_owner found_repo
+  if ! url=$(git -C "$dir" remote get-url "$remote" 2>/dev/null); then
     url=$remote
   fi
   url=${url%.git}
@@ -1057,9 +1063,22 @@ render_section() {
 PR_CONTEXT_ERROR=''
 abort_pr_context() {
   PR_CONTEXT_ERROR=$1
-  rm -f "${CLWT_PR_CONTEXT_TMP:-}"
+  rm -f "${CLWT_PR_CONTEXT_TMP:-}" "${CLWT_PR_ERR_FILE:-}"
+  [[ -z ${CLWT_PR_DIFF_DIR:-} ]] || rmdir "$CLWT_PR_DIFF_DIR" >/dev/null 2>&1 || true
+  CLWT_PR_DIFF_DIR=''
   CLWT_PR_CONTEXT_TMP=''
+  CLWT_PR_ERR_FILE=''
   return 1
+}
+
+# Control characters (tab and newline stay) are removed because the text comes
+# from gh or git (a fetch prints the server's own `remote:` lines) and carries
+# attacker-influenced content; an escape sequence in it would reach the
+# developer's terminal.
+pr_err_text() {
+  local text
+  text=$(LC_ALL=C tr -d '\000-\010\013-\037\177' <"${CLWT_PR_ERR_FILE:-/dev/null}" 2>/dev/null)
+  printf '%s' "${text:-no output}"
 }
 
 # BSD mv's -h and GNU mv's -T both mean "never treat an existing destination
@@ -1077,10 +1096,12 @@ mv_no_target_directory() {
   fi
 }
 
-# Fetches this pull request's review context via gh and writes it to
+# Fetches this pull request's review context and writes it to
 # <session-folder>/pr-context.md, replacing any existing copy, in the exact
 # section order ADR 0014 defines. Every gh call targets $pr_url (and the
 # host/owner/repo parsed from it) — never ambient repo/cwd inference. The
+# diff is a local git diff from the merge base to $expected_oid, so it
+# describes the commit the worktree has checked out and has no size limit. The
 # file is assembled in a temp file registered with cleanup_on_exit and moved
 # into place only once every call has succeeded and the pull request's
 # identity and head still match the caller's own already-verified values, so
@@ -1089,22 +1110,24 @@ mv_no_target_directory() {
 #
 # A symlink/containment/mkdir refusal on the session path (inside
 # ensure_session_folder) is left to `die` outright rather than returned here
-# — that signals tampering, not a transient gh failure, and stays fatal even
-# under --no-review. Only a gh fetch failure returns a status here, via
+# — that signals tampering, not a transient failure, and stays fatal even
+# under --no-review. Only a gh or git failure returns a status here, via
 # abort_pr_context, for the caller to report and for --no-review to skip.
 #
-# PR_CONTEXT_BASE_REF holds the validated base branch name (below) after a
-# successful return, for the .claude shadowing guard: it computes its own
-# merge-base locally rather than trusting gh's diff text (gh is not pinned to
-# the commit this worktree has checked out), but it still needs to know WHICH
-# base branch to diff against — the same one this function already fetched
-# and validated, not a second gh call of its own.
+# PR_CONTEXT_BASE_REF, _BASE_REMOTE, _BASE_OID, and _MERGE_BASE are set after a
+# successful return; finish_pr_context passes them to the .claude guard.
 PR_CONTEXT_BASE_REF=''
+PR_CONTEXT_BASE_REMOTE=''
+PR_CONTEXT_BASE_OID=''
+PR_CONTEXT_MERGE_BASE=''
 write_pr_context() {
   local number=$1 pr_url=$2 expected_oid=$3 name=$4 head_ref=$5 cross=$6
   local folder pr_host pr_owner pr_repo tmp meta
 
   PR_CONTEXT_BASE_REF=''
+  PR_CONTEXT_BASE_REMOTE=''
+  PR_CONTEXT_BASE_OID=''
+  PR_CONTEXT_MERGE_BASE=''
   ensure_session_folder "$name"
   folder=$SESSION_FOLDER
   rm -f "$folder/pr-context.md"
@@ -1120,6 +1143,8 @@ write_pr_context() {
   tmp=$(mktemp "$folder/.pr-context.XXXXXX") ||
     abort_pr_context "cannot create a temp file for pull request #$number's context" || return 1
   CLWT_PR_CONTEXT_TMP=$tmp
+  CLWT_PR_ERR_FILE=$(mktemp "${TMPDIR:-/tmp}/clwt-pr-err.XXXXXX") ||
+    abort_pr_context "cannot create a temp file for pull request #$number's error output" || return 1
 
   # tojson forces every result to a JSON-ENCODED STRING, so gh's raw-string
   # printing (like jq -r) emits it unquoted and single-line regardless of
@@ -1149,8 +1174,8 @@ write_pr_context() {
       ({files}|tojson),
       ({comments}|tojson),
       ({reviews}|tojson)
-    ' 2>/dev/null) ||
-    abort_pr_context "gh pr view failed while fetching pull request #$number's context" || return 1
+    ' 2>"$CLWT_PR_ERR_FILE") ||
+    abort_pr_context "gh pr view failed while fetching pull request #$number's context: $(pr_err_text)" || return 1
 
   local pr_number pr_canonical_url pr_author pr_base pr_head pr_head_oid pr_cross
   local title_len body_len issues_len files_len changed_files comments_len reviews_len
@@ -1179,15 +1204,15 @@ write_pr_context() {
   # already-verified identity here, not only at the final re-read below.
   # Without this, a combined view call that answers about the wrong pull
   # request, or one whose head has already moved by the time this call
-  # runs, would still have its comments/checks/diff fetched and rendered
+  # runs, would still have its comments and checks fetched and rendered
   # before anything noticed — the final re-read alone only catches a head
   # that is STILL moved by the time it runs, not one that moved away and
   # back in between (an ABA change hidden from a last-read-only check).
-  # This narrows that window, it does not close it: the review-comments,
-  # checks, and diff calls below are still not individually pinned to
-  # expected_oid, so a head that moves away and back between THIS check and
-  # the final re-read can still have them describe a commit other than the
-  # one this context claims to be about.
+  # This narrows that window, it does not close it: the review-comments and
+  # checks calls below are still not individually pinned to expected_oid, so a
+  # head that moves away and back between THIS check and the final re-read can
+  # still have them describe a commit other than the one this context claims
+  # to be about. The diff is pinned: it is built from expected_oid itself.
   [[ $pr_number == "$number" ]] ||
     abort_pr_context "gh returned pull request #$pr_number's data for #$number" || return 1
   [[ $pr_canonical_url == "$pr_url" ]] ||
@@ -1220,22 +1245,17 @@ write_pr_context() {
   # compact JSON object per line for every comment across every page — bash
   # joins the lines into an array below, with no jq dependency of its own.
   review_comments_lines=$(gh api --hostname "$pr_host" --paginate --jq '.[] | tojson' \
-    "repos/$pr_owner/$pr_repo/pulls/$number/comments" 2>/dev/null) ||
-    abort_pr_context "gh api failed while fetching pull request #$number's review comments" || return 1
+    "repos/$pr_owner/$pr_repo/pulls/$number/comments" 2>"$CLWT_PR_ERR_FILE") ||
+    abort_pr_context "gh api failed while fetching pull request #$number's review comments: $(pr_err_text)" || return 1
   if [[ -z $review_comments_lines ]]; then
     review_comments_json='[]'
   else
     review_comments_json="[$(printf '%s' "$review_comments_lines" | tr '\n' ',')]"
   fi
 
-  local checks_out checks_rc=0 checks_errfile checks_err checks_err_lower
-  checks_errfile=$(mktemp "${TMPDIR:-/tmp}/clwt-pr-checks-err.XXXXXX") ||
-    abort_pr_context "cannot create a temp file for pull request #$number's CI checks" || return 1
-  CLWT_PR_CHECKS_ERR_FILE=$checks_errfile
-  checks_out=$(gh pr checks "$pr_url" 2>"$checks_errfile") || checks_rc=$?
-  checks_err=$(cat "$checks_errfile" 2>/dev/null)
-  rm -f "$checks_errfile"
-  CLWT_PR_CHECKS_ERR_FILE=''
+  local checks_out checks_rc=0 checks_err checks_err_lower
+  checks_out=$(gh pr checks "$pr_url" 2>"$CLWT_PR_ERR_FILE") || checks_rc=$?
+  checks_err=$(pr_err_text)
   checks_err_lower=$(printf '%s' "$checks_err" | tr '[:upper:]' '[:lower:]')
   # Exit 8 is gh's own "checks are still pending" signal, and exit 1 is
   # overloaded: "a check failed" (data) and "gh could not run at all" (a real
@@ -1245,28 +1265,75 @@ write_pr_context() {
     0 | 8) ;;
     1)
       if [[ -z $checks_out && $checks_err_lower != *'no checks reported'* ]]; then
-        abort_pr_context "gh pr checks failed for pull request #$number: ${checks_err:-no output}" || return 1
+        abort_pr_context "gh pr checks failed for pull request #$number: $checks_err" || return 1
       fi
       ;;
     *)
-      abort_pr_context "gh pr checks failed for pull request #$number (exit $checks_rc): ${checks_err:-no output}" || return 1
+      abort_pr_context "gh pr checks failed for pull request #$number (exit $checks_rc): $checks_err" || return 1
       ;;
   esac
 
+  # The base remote is the one whose URL is the pull request's own repository:
+  # gh resolves that repository on its own, so in a fork-workflow clone
+  # (origin = your fork) origin/<base> is another repository's branch and a
+  # diff against it would show upstream commits as this pull request's changes.
+  local remotes remote
+  if remote_matches_identity origin "$pr_owner" "$pr_repo" "$primary"; then
+    PR_CONTEXT_BASE_REMOTE=origin
+  else
+    remotes=$(git -C "$primary" remote 2>"$CLWT_PR_ERR_FILE") ||
+      abort_pr_context "git remote failed while fetching pull request #$number's context: $(pr_err_text)" || return 1
+    while IFS= read -r remote; do
+      [[ -n $remote ]] || continue
+      if remote_matches_identity "$remote" "$pr_owner" "$pr_repo" "$primary"; then
+        PR_CONTEXT_BASE_REMOTE=$remote
+        break
+      fi
+    done <<<"$remotes"
+  fi
+  [[ -n $PR_CONTEXT_BASE_REMOTE ]] ||
+    abort_pr_context "no git remote is $pr_owner/$pr_repo, the repository of pull request #$number; point a remote at it with 'git remote set-url' or 'git remote add'" || return 1
+
+  # Run from the primary checkout: a relative core.hooksPath resolves against
+  # the work tree git runs in, and the pull request controls its own worktree.
+  GIT_TERMINAL_PROMPT=0 remote_git -C "$primary" fetch --quiet --no-tags "$PR_CONTEXT_BASE_REMOTE" \
+    "+refs/heads/$pr_base:refs/remotes/$PR_CONTEXT_BASE_REMOTE/$pr_base" 2>"$CLWT_PR_ERR_FILE" ||
+    abort_pr_context "could not fetch $PR_CONTEXT_BASE_REMOTE/$pr_base for pull request #$number's diff: $(pr_err_text)" || return 1
+  # Fully qualified: a short "<remote>/<base>" would resolve to a local branch of
+  # that name first (e.g. a pull request head branch named "origin/main").
+  PR_CONTEXT_BASE_OID=$(git -C "$primary" rev-parse --verify --quiet \
+    "refs/remotes/$PR_CONTEXT_BASE_REMOTE/$pr_base^{commit}" 2>"$CLWT_PR_ERR_FILE") ||
+    abort_pr_context "could not resolve $PR_CONTEXT_BASE_REMOTE/$pr_base for pull request #$number's diff: $(pr_err_text)" || return 1
+  PR_CONTEXT_MERGE_BASE=$(git -C "$primary" merge-base "$PR_CONTEXT_BASE_OID" "$expected_oid" 2>"$CLWT_PR_ERR_FILE") ||
+    abort_pr_context "no merge base between $PR_CONTEXT_BASE_REMOTE/$pr_base and the head of pull request #$number (a shallow clone can cause this): $(pr_err_text)" || return 1
   local diff_out
-  diff_out=$(gh pr diff "$pr_url" 2>/dev/null) ||
-    abort_pr_context "gh pr diff failed while fetching pull request #$number's context" || return 1
+  # Git reads .gitattributes from the work tree, so a pull request's own file
+  # (`* -diff`) or one checked out in the primary could print "Binary files"
+  # for a text change. A new empty folder as both current directory and work
+  # tree leaves nothing to read; the session folder is reused between runs and
+  # can hold one. -M keeps a renamed file small here, unlike the
+  # shadowing guard's --no-renames.
+  CLWT_PR_DIFF_DIR=$(mktemp -d "${TMPDIR:-/tmp}/clwt-pr-diff.XXXXXX") ||
+    abort_pr_context "cannot create a work folder for pull request #$number's diff" || return 1
+  diff_out=$(git -C "$CLWT_PR_DIFF_DIR" --git-dir="$primary_common" --work-tree="$CLWT_PR_DIFF_DIR" \
+    -c attr.tree= diff --no-ext-diff --no-textconv --no-color --src-prefix=a/ --dst-prefix=b/ -U3 -M \
+    "$PR_CONTEXT_MERGE_BASE" "$expected_oid" -- 2>"$CLWT_PR_ERR_FILE") ||
+    abort_pr_context "git diff failed while building pull request #$number's diff: $(pr_err_text)" || return 1
+  rmdir "$CLWT_PR_DIFF_DIR" 2>/dev/null || true
+  CLWT_PR_DIFF_DIR=''
 
   # Re-read after every other call: a head that moved mid-fetch means the
-  # rest of this context (comments, checks, diff) may already describe a
-  # commit the worktree no longer has checked out.
+  # rest of this context (comments, checks) may already describe a commit
+  # the worktree no longer has checked out.
   local final_oid
-  final_oid=$(gh pr view "$pr_url" --json headRefOid --jq '.headRefOid' 2>/dev/null) ||
-    abort_pr_context "gh pr view failed while re-checking pull request #$number's head" || return 1
+  final_oid=$(gh pr view "$pr_url" --json headRefOid --jq '.headRefOid' 2>"$CLWT_PR_ERR_FILE") ||
+    abort_pr_context "gh pr view failed while re-checking pull request #$number's head: $(pr_err_text)" || return 1
   valid_head_oid "$final_oid" ||
     abort_pr_context "pull request #$number returned an invalid head object ID on re-check" || return 1
   [[ $final_oid == "$expected_oid" ]] ||
     abort_pr_context "pull request #$number changed while fetching its context; run clwt pr $number again" || return 1
+  rm -f "$CLWT_PR_ERR_FILE"
+  CLWT_PR_ERR_FILE=''
 
   local fetched changed_marker='' review_comments_empty=0 description_empty
   fetched=$(date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -1322,8 +1389,10 @@ write_pr_context() {
 # that pass of the auto-started /pr-review; a shipped .claude/settings.json,
 # command, or skill is the same class of risk.
 #
-# Decided from a LOCAL git diff against the worktree clwt already verified,
-# never from gh's diff text: gh is not pinned to the commit this worktree has
+# Takes the base commit and merge base write_pr_context recorded, so the guard
+# and the review diff judge the same base and nothing is fetched here. Decided
+# from a LOCAL git diff against the worktree clwt already verified, never from
+# gh's diff text: gh is not pinned to the commit this worktree has
 # checked out, so a head that moved and moved back between calls (an
 # A->B->A race) could make gh describe a commit this worktree no longer
 # holds. `--no-renames` is an explicit guarantee, not a dependency on how a
@@ -1333,12 +1402,6 @@ write_pr_context() {
 # bundled into a single `R` line whose old-side match would otherwise have to
 # be trusted to git's rename heuristic.
 #
-# The base ref is always the fully qualified refs/remotes/origin/$base_ref:
-# git's own ref-disambiguation order tries refs/heads before refs/remotes, so
-# the short "origin/$base_ref" would resolve to a LOCAL branch of that exact
-# name if one existed — e.g. a pull request whose own head branch happens to
-# be named "origin/main" — comparing HEAD against HEAD and finding nothing.
-#
 # No pathspec restricts the diff: `:(icase)` only folds ASCII, so a case-
 # insensitive filesystem (APFS) can open a non-ASCII confusable like U+017F
 # ("ſ") as ".claude", past a pathspec built from that literal string. Every
@@ -1346,9 +1409,8 @@ write_pr_context() {
 # one's own top-level component — folding ASCII case itself, and failing
 # closed on any component carrying a byte outside printable ASCII.
 #
-# Fails closed: a base ref clwt cannot resolve, a merge-base git cannot
-# compute, or a diff git cannot run, withholds exactly like a confirmed
-# match — none of those states is "proven safe". Sets PR_SHADOW_REASON to
+# Fails closed: a diff git cannot run withholds exactly like a confirmed
+# match — that state is not "proven safe". Sets PR_SHADOW_REASON to
 # describe why, for the caller's warning.
 PR_SHADOW_REASON=''
 
@@ -1422,7 +1484,7 @@ shadow_toplevel_ids() {
 }
 
 # shadow_base_diverged <target> <head-oid> <base-oid> — true when HEAD's own
-# .claude differs from what origin/$base_ref CURRENTLY ships, including one
+# .claude differs from what the base branch CURRENTLY ships, including one
 # existing only on one side. Catches what the merge-base diff in
 # pr_shadows_skills cannot: a pull request that carries an OLD .claude
 # unchanged from its own merge base, while the base branch has since changed
@@ -1496,20 +1558,9 @@ shadow_toplevel_symlink() {
 }
 
 pr_shadows_skills() {
-  local target=$1 base_ref=$2 head_oid=$3
-  local base_ref_q base_oid merge_base diff_file path first
+  local target=$1 base_label=$2 head_oid=$3 base_oid=$4 merge_base=$5
+  local diff_file path first
   PR_SHADOW_REASON=''
-
-  base_ref_q="refs/remotes/origin/$base_ref"
-  base_oid=$(git -C "$target" rev-parse --verify --quiet "$base_ref_q^{commit}" 2>/dev/null) || {
-    PR_SHADOW_REASON="has no $base_ref_q clwt could verify"
-    return 0
-  }
-
-  merge_base=$(git -C "$target" merge-base "$base_oid" "$head_oid" 2>/dev/null) || {
-    PR_SHADOW_REASON="has no merge base clwt could compute with origin/$base_ref"
-    return 0
-  }
 
   diff_file=$(mktemp "${TMPDIR:-/tmp}/clwt-pr-shadow-diff.XXXXXX") || {
     PR_SHADOW_REASON='could not be diffed against its merge base'
@@ -1536,26 +1587,10 @@ pr_shadows_skills() {
   fi
 
   if shadow_base_diverged "$target" "$head_oid" "$base_oid"; then
-    PR_SHADOW_REASON=${PR_SHADOW_REASON:-"carries a .claude tree that differs from origin/$base_ref; rebase onto the current base to get the review prompt"}
+    PR_SHADOW_REASON=${PR_SHADOW_REASON:-"carries a .claude tree that differs from $base_label; rebase onto the current base to get the review prompt"}
     return 0
   fi
   return 1
-}
-
-# Returns 0 (setting PR_SHADOW_REASON) when the review must be withheld. The
-# guard reads the local origin/<base> ref; a missing or stale ref would make
-# it fail closed or judge old data, so it must never run after a failed fetch.
-# git's stderr stays visible to tell an auth failure from a missing base.
-# Fetches from the primary checkout: a PR worktree's relative core.hooksPath
-# would run the PR's own hooks.
-pr_review_withheld() {
-  local target=$1 base_ref=$2 head_oid=$3
-  if ! GIT_TERMINAL_PROMPT=0 remote_git -C "$primary" fetch --quiet --no-tags origin \
-    "+refs/heads/$base_ref:refs/remotes/origin/$base_ref"; then
-    PR_SHADOW_REASON="has a base branch clwt could not fetch (origin/$base_ref)"
-    return 0
-  fi
-  pr_shadows_skills "$target" "$base_ref" "$head_oid"
 }
 
 # Decides what a `clwt pr` launch does with write_pr_context's outcome — shared
@@ -1563,8 +1598,8 @@ pr_review_withheld() {
 # lives in exactly one place. The softened warn never names --no-review: the
 # flag is already in effect. Symlink/containment/mkdir refusals never reach
 # this function — they `die` inside write_pr_context — so --no-review does not
-# soften them. Under --no-review neither the base fetch nor the .claude
-# shadowing guard below is run: no prompt is sent either way.
+# soften them. Under --no-review the .claude shadowing guard below is not run:
+# no prompt is sent either way.
 finish_pr_context() {
   local no_review=$1 number=$2 ctx_ok=$3 target=$4 base_ref=$5 head_oid=$6
   local msg="${PR_CONTEXT_ERROR:-could not fetch the review context for pull request #$number}"
@@ -1574,7 +1609,8 @@ finish_pr_context() {
     return 0
   fi
   ((ctx_ok)) || die "$msg; run 'clwt pr $number --no-review' to skip it"
-  if pr_review_withheld "$target" "$base_ref" "$head_oid"; then
+  if pr_shadows_skills "$target" "$PR_CONTEXT_BASE_REMOTE/$base_ref" "$head_oid" \
+    "$PR_CONTEXT_BASE_OID" "$PR_CONTEXT_MERGE_BASE"; then
     warn "pull request #$number ${PR_SHADOW_REASON:-touches a path under .claude} — the review was not started automatically"
     PR_REVIEW_SKIPPED=1
     return 0

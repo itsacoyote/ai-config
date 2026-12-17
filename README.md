@@ -269,12 +269,17 @@ since `claude` takes the last value it sees.
 alongside the worktree; unless `--no-review`, it also sends a one-line
 `/pr-review <n> <path>` startup prompt, so the session opens already reviewing.
 `--no-review` skips the prompt but still writes the file (a fetch failure then only warns
-instead of refusing to launch). Unless `--no-review`, `clwt pr` first fetches the PR's base
-branch from origin; if that fetch fails, it withholds the prompt and warns. When the review
+instead of refusing to launch). `clwt pr` builds the diff with local git from the merge base,
+not with `gh pr diff`, so a pull request over GitHub's diff size limit can be reviewed. It
+first fetches the PR's base branch, also under `--no-review`, from the remote whose URL is the
+PR's own repository (`origin` when it matches). A missing matching remote, a failed base
+fetch, or a failed merge base or diff is a failed context fetch: review mode exits non-zero,
+and `--no-review` warns and launches with no context file. When the review
 is withheld for any reason and stdin and stderr are both terminals, `clwt pr` waits for Enter
 before launching (Ctrl-D continues, Ctrl-C cancels). `clwt remove`/`clwt prune` delete the
 session folder with the worktree. Details, including the residual AGENTS.md/CLAUDE.md risk, are in the
-[`clwt` skill](claude/skills/clwt/SKILL.md) and [ADR 0014](docs/decisions/0014-pr-context-handoff.md).
+[`clwt` skill](claude/skills/clwt/SKILL.md), [ADR 0014](docs/decisions/0014-pr-context-handoff.md), and
+[ADR 0021](docs/decisions/0021-clwt-local-pr-diff.md).
 
 ### Why it's a CLI and not a skill
 
