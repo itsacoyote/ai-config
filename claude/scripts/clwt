@@ -1401,7 +1401,7 @@ write_pr_context() {
   # Taken after the final head check so the Checkout line describes the
   # worktree as it is when the file is written.
   local worktree wt_head wt_status isolation_line launch_folder_line='' checkout_state dirty_state
-  # An empty argument would make `cd -P ""` resolve to clwt's own directory.
+  # An empty argument would make `cd -P ""` resolve to the current directory.
   [[ -n $worktree_arg ]] ||
     abort_pr_context "no worktree path was given for pull request #$number" || return 1
   worktree=$(cd -P "$worktree_arg" 2>"$CLWT_PR_ERR_FILE" && pwd -P) ||
