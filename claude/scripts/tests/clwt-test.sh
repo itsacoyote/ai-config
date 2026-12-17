@@ -136,6 +136,9 @@ cat >"$BIN/claude" <<'STUB'
   printf 'CLWT_REPO_ROOT=%s\n' "${CLWT_REPO_ROOT-<unset>}"
   printf 'GIT_SSH_COMMAND=%s\n' "${GIT_SSH_COMMAND-<unset>}"
   printf 'GIT_TERMINAL_PROMPT=%s\n' "${GIT_TERMINAL_PROMPT-<unset>}"
+  # `+set` distinguishes unset from empty: a `VAR=` prefix empties a variable
+  # without unsetting it, and only an unset one is not read by claude.
+  printf 'ADDL_DIRS_CLAUDE_MD=%s\n' "${CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD+set}"
   printf 'argc=%s\n' "$#"
   printf 'args=%s\n' "$*"
   # One line per argument, not just the joined "args=" line: asserting a
@@ -1577,6 +1580,11 @@ launched() { sed -n "s/^$1=//p" "$CLWT_TEST_LOG" | tail -1; }
 # assert that a multi-word element (the review prompt) survived as ONE argv
 # entry rather than several, and to check its position among trailing args.
 launched_arg_list() { sed -n 's/^arg=//p' "$CLWT_TEST_LOG"; }
+# What a review launch passes when the startup prompt is withheld: the session
+# name and the isolation arguments, and no prompt. <number> <worktree-name>.
+isolated_args_no_prompt() { printf -- '--name PR-%s --setting-sources user --add-dir %s' "$1" "$MANAGED/$2"; }
+# Where a review launch starts claude for <worktree-name>.
+review_launch_dir() { printf '%s\n' "$MANAGED/.clwt-launch/$1"; }
 
 launch_reset
 clwt root >/dev/null 2>&1
@@ -3329,7 +3337,7 @@ else
   not_ok 'pr warns before launching when the pull request head is a fork'
 fi
 check_equals 'pr still launches after warning about a fork' \
-  "$MANAGED/feat-forked" "$(launched pwd)"
+  "$(review_launch_dir feat-forked)" "$(launched pwd)"
 
 launch_reset
 clwt pr 101 --yolo --no-review >/dev/null 2>&1
@@ -3445,7 +3453,7 @@ pr_meta 905 feat/review-prompt-passthrough false
 launch_reset
 clwt pr 905 -- --name custom >/dev/null 2>&1
 check_equals 'pr keeps -- passthrough arguments before the review prompt' \
-  "--name PR-905 --name custom --add-dir $(pr_session_dir feat-review-prompt-passthrough) -- /pr-review 905 $(pr_context_path feat-review-prompt-passthrough)" \
+  "--name PR-905 --name custom --setting-sources user --add-dir $MANAGED/feat-review-prompt-passthrough --add-dir $(pr_session_dir feat-review-prompt-passthrough) -- /pr-review 905 $(pr_context_path feat-review-prompt-passthrough)" \
   "$(launched args)"
 
 # A developer's own passthrough ending in a VARIADIC option (one that takes
@@ -3484,7 +3492,7 @@ section 'pr base fetch'
 # assert_review_skipped <number> <condition> — no prompt was sent and the session
 # still launched.
 assert_review_skipped() {
-  check_equals "pr sends no review prompt $2" "--name PR-$1" "$(launched args)"
+  check_equals "pr sends no review prompt $2" "$(isolated_args_no_prompt "$1" "$3")" "$(launched args)"
   check "pr still launches $2" test -n "$(launched pwd)"
 }
 
@@ -3629,7 +3637,7 @@ launch_reset
 bf_cl_out=$(clwt pr 1007 2>&1)
 check_contains 'pr still skips the review when the PR itself changes .claude' \
   'touches a path under .claude' "$bf_cl_out"
-assert_review_skipped 1007 "when the PR itself changes .claude"
+assert_review_skipped 1007 "when the PR itself changes .claude" feat-bf-claude
 
 # The fetch succeeds and only the resolve step's rev-parse fails. The stub
 # matches that exact argument, so the call must keep its form.
@@ -3921,7 +3929,7 @@ rm -f "$FAILGIT/git"
 check 'fixture: the content diff succeeded, so the context file exists' test -f "$(pr_context_path feat-of-guard-diff)"
 check_contains 'pr withholds the review when the guard'"'"'s name-only diff fails' \
   'could not be diffed against its merge base' "$of_dg_out"
-assert_review_skipped 4003 "when the guard's name-only diff fails"
+assert_review_skipped 4003 "when the guard's name-only diff fails" feat-of-guard-diff
 
 # origin is a fork WITHOUT the base branch; the pull request's repository is a
 # second remote that has it. A guard reading refs/remotes/origin/<base> would
@@ -3993,8 +4001,8 @@ launch_reset
 tty_run "$PAUSE_REC" "$PAUSE_OUT" enter "$PAUSE_OUT" "$CLWT" pr 1101
 check_equals 'pr shows the pause prompt on a terminal when the review is skipped' 1 "$(rec_value "$PAUSE_REC" prompt_seen)"
 check_equals 'pr has not launched while it waits for Enter' 0 "$(rec_value "$PAUSE_REC" log_lines)"
-check_contains 'pr launches once Enter is sent' "pwd=$MANAGED/feat-pause-enter" "$(cat "$CLWT_TEST_LOG")"
-check_equals 'pr launches without the review prompt after Enter' '--name PR-1101' "$(launched args)"
+check_contains 'pr launches once Enter is sent' "pwd=$(review_launch_dir feat-pause-enter)" "$(cat "$CLWT_TEST_LOG")"
+check_equals 'pr launches without the review prompt after Enter' "$(isolated_args_no_prompt 1101 feat-pause-enter)" "$(launched args)"
 check_contains 'the skip warning is printed on the terminal' \
   'the review was not started automatically' "$(tty_text "$PAUSE_OUT")"
 
@@ -4003,7 +4011,7 @@ launch_reset
 tty_run "$PAUSE_REC" "$PAUSE_OUT" eof "$PAUSE_OUT" "$CLWT" pr 1102
 check_equals 'pr waits at the pause before Ctrl-D' 1 "$(rec_value "$PAUSE_REC" prompt_seen)"
 check_equals 'pr has not launched while it waits for Ctrl-D' 0 "$(rec_value "$PAUSE_REC" log_lines)"
-check_equals 'pr launches after Ctrl-D at the pause' '--name PR-1102' "$(launched args)"
+check_equals 'pr launches after Ctrl-D at the pause' "$(isolated_args_no_prompt 1102 feat-pause-eof)" "$(launched args)"
 
 # stdin is a non-terminal that never closes, so an ungated `read` would block
 # until the watchdog kills it. stderr is a terminal here, which isolates the
@@ -4015,7 +4023,7 @@ launch_reset
 : >"$PAUSE_OUT"
 within_scan_budget "$PRIMARY" /usr/bin/script -q /dev/null \
   bash -c 'exec "$0" pr 1103 <>"$1"' "$CLWT" "$HELD_STDIN" >"$PAUSE_OUT" 2>&1 </dev/null
-check_equals 'pr launches without waiting when stdin is not a terminal' '--name PR-1103' "$(launched args)"
+check_equals 'pr launches without waiting when stdin is not a terminal' "$(isolated_args_no_prompt 1103 feat-pause-stdin)" "$(launched args)"
 check_contains 'the skip warning was printed when stdin is not a terminal' \
   'the review was not started automatically' "$(tty_text "$PAUSE_OUT")"
 check_not_contains 'pr does not wait when stdin is not a terminal' "$PAUSE_PROMPT" "$(tty_text "$PAUSE_OUT")"
@@ -4033,7 +4041,7 @@ check_contains 'the skip warning reached the redirected stderr' \
 check_equals 'pr does not pause when stderr is not a terminal' 0 "$(rec_value "$PAUSE_REC" prompt_seen)"
 check_not_contains 'pr does not print the pause prompt when stderr is not a terminal' \
   "$PAUSE_PROMPT" "$(cat "$PAUSE_ERR")"
-check_equals 'pr launched without any input when stderr is not a terminal' '--name PR-1104' "$(launched args)"
+check_equals 'pr launched without any input when stderr is not a terminal' "$(isolated_args_no_prompt 1104 feat-pause-stderr)" "$(launched args)"
 check_equals 'pr (stderr not a terminal) launched before any input' 0 "$(rec_value "$PAUSE_REC" timeout)"
 check 'pr (stderr not a terminal) launch log non-empty before input' test "$(rec_value "$PAUSE_REC" log_lines)" -gt 0
 
@@ -4076,7 +4084,7 @@ for pause_path in fresh reuse; do
   check_contains "pr ($pause_path) prints the skip warning" 'the review was not started automatically' "$pause_text"
   check "pr ($pause_path) prints the pause prompt after every other warning" \
     test -n "$pause_line" -a -n "$last_warning_line" -a "${pause_line:-0}" -gt "${last_warning_line:-0}"
-  check_equals "pr ($pause_path) launches after Enter" '--name PR-1107' "$(launched args)"
+  check_equals "pr ($pause_path) launches after Enter" "$(isolated_args_no_prompt 1107 feat-pause-order)" "$(launched args)"
 done
 
 
@@ -4095,7 +4103,7 @@ launch_reset
 shadow_file_out=$(clwt pr 950 2>&1)
 check_contains 'pr withholds the review prompt and warns when the PR diff adds .claude/agents/reviewer.md' \
   'touches a path under .claude' "$shadow_file_out"
-check_equals 'the withheld prompt sends no startup prompt at all' '--name PR-950' "$(launched args)"
+check_equals 'the withheld prompt sends no startup prompt at all' "$(isolated_args_no_prompt 950 feat-shadow-file)" "$(launched args)"
 check 'pr still launches when the prompt is withheld' test -n "$(launched pwd)"
 
 pr_meta_with_file 951 feat/shadow-symlink false '.claude' 'symlink:/tmp/elsewhere'
@@ -4103,7 +4111,7 @@ launch_reset
 shadow_symlink_out=$(clwt pr 951 2>&1)
 check_contains 'pr withholds the review prompt when the PR diff adds a .claude symlink' \
   'touches a path under .claude' "$shadow_symlink_out"
-check_equals 'a withheld .claude-symlink prompt sends nothing' '--name PR-951' "$(launched args)"
+check_equals 'a withheld .claude-symlink prompt sends nothing' "$(isolated_args_no_prompt 951 feat-shadow-symlink)" "$(launched args)"
 
 # The renamed-away case is covered separately below (shadow-renamed-away);
 # this fixture instead covers a path with a character that would need git's
@@ -4184,7 +4192,7 @@ launch_reset
 shadow_ambiguous_ref_out=$(clwt pr 962 2>&1)
 check_contains 'pr withholds the review prompt when the PR head branch name itself collides with origin/main' \
   'touches a path under .claude' "$shadow_ambiguous_ref_out"
-check_equals 'the ambiguous-ref collision sends no startup prompt at all' '--name PR-962' "$(launched args)"
+check_equals 'the ambiguous-ref collision sends no startup prompt at all' "$(isolated_args_no_prompt 962 origin-main)" "$(launched args)"
 
 # `:(icase)` only folds ASCII, so a case-insensitive filesystem (APFS) can
 # open a non-ASCII confusable like U+017F ("ſ", LATIN SMALL LETTER LONG S) as
@@ -4270,7 +4278,7 @@ launch_reset
 shadow_symlink_toplevel_out=$(clwt pr 980 2>&1)
 check_contains 'pr withholds the review prompt when the base branch ships .claude as a top-level symlink the PR never touches' \
   'symlink under .claude' "$shadow_symlink_toplevel_out"
-check_equals 'the withheld top-level-symlink prompt sends no startup prompt at all' '--name PR-980' "$(launched args)"
+check_equals 'the withheld top-level-symlink prompt sends no startup prompt at all' "$(isolated_args_no_prompt 980 feat-shadow-symlink-base-toplevel)" "$(launched args)"
 
 shadow_nested_symlink_sha=$(commit_adding_path "$shadow_pristine_base" '.claude/agents/reviewer.md' 'symlink:../../shared/reviewer.md')
 push_and_print main "$shadow_nested_symlink_sha" >/dev/null
@@ -4281,7 +4289,7 @@ launch_reset
 shadow_symlink_nested_out=$(clwt pr 981 2>&1)
 check_contains 'pr withholds the review prompt when the base branch ships a nested symlink under .claude the PR never touches' \
   'symlink under .claude' "$shadow_symlink_nested_out"
-check_equals 'the withheld nested-symlink prompt sends no startup prompt at all' '--name PR-981' "$(launched args)"
+check_equals 'the withheld nested-symlink prompt sends no startup prompt at all' "$(isolated_args_no_prompt 981 feat-shadow-symlink-base-nested)" "$(launched args)"
 
 # The same top-level-symlink attack as 980 above, but the base branch's entry
 # is named with a non-ASCII confusable of .claude (U+017F "ſ", which APFS
@@ -4303,7 +4311,7 @@ launch_reset
 shadow_symlink_nonascii_out=$(clwt pr 982 2>&1)
 check_contains 'pr withholds the review prompt when the base branch top level is a non-ASCII confusable of .claude' \
   'could not read the .claude tree' "$shadow_symlink_nonascii_out"
-check_equals 'the withheld non-ASCII top-level prompt sends no startup prompt at all' '--name PR-982' "$(launched args)"
+check_equals 'the withheld non-ASCII top-level prompt sends no startup prompt at all' "$(isolated_args_no_prompt 982 feat-shadow-symlink-base-nonascii)" "$(launched args)"
 
 # --no-review always skips the guard: no prompt is ever sent under
 # --no-review, so there is nothing to withhold, and the shadowing warning
@@ -4337,7 +4345,7 @@ launch_reset
 check 'pr --force succeeds when no leftover local branch exists' \
   clwt pr 702 --force
 check_equals 'pr --force still launches claude in the new worktree' \
-  "$MANAGED/feat-pr-force-fresh" "$(launched pwd)"
+  "$(review_launch_dir feat-pr-force-fresh)" "$(launched pwd)"
 
 # A fresh branch keeps the checkout exact. The point is to prove --force after
 # `--` reaches Claude and is never interpreted as a checkout reset.
@@ -4374,7 +4382,7 @@ check_output 'pr --force on a reused worktree reports verified reuse' \
 check_equals 'a reused worktree leaves the branch tip untouched by --force' \
   "$reuse_before" "$(git -C "$PRIMARY" rev-parse feat/pr-force-reuse)"
 check_equals 'pr --force on a reused worktree still relaunches claude there' \
-  "$MANAGED/feat-pr-force-reuse" "$(launched pwd)"
+  "$(review_launch_dir feat-pr-force-reuse)" "$(launched pwd)"
 
 check_fails 'branch rejects --force as an unknown option' clwt branch --force
 check_fails 'root rejects --force as an unknown option' clwt root --force
@@ -4694,7 +4702,7 @@ launch_reset
 check 'reused PR launch stays within its time budget with thousands of ignored files' \
   within_scan_budget "$PRIMARY" "$CLWT" pr 826
 check_equals 'large ignored-file refresh still launches claude' \
-  "$MANAGED/feat-pr-reuse-many-ignored" "$(launched pwd)"
+  "$(review_launch_dir feat-pr-reuse-many-ignored)" "$(launched pwd)"
 
 # PR reuse applies the same ownership boundary as ordinary branch reuse.
 pr_meta 814 feat/pr-reuse-primary false
@@ -4958,7 +4966,7 @@ pr_meta 712 feat/pr-auto-none false
 launch_reset
 check 'pr with no leftover branch is unaffected by the probe' clwt pr 712
 check_equals 'pr with no leftover branch still names the worktree from the head ref' \
-  "$MANAGED/feat-pr-auto-none" "$(launched pwd)"
+  "$(review_launch_dir feat-pr-auto-none)" "$(launched pwd)"
 
 # A failed --force checkout already means the reset it suggests just failed to
 # help — re-suggesting the identical command would be circular. checkoutFails
@@ -6255,6 +6263,240 @@ launch_fn abandon_worktree "$MANAGED/feat-lf-never" >/dev/null 2>&1
 check 'abandon_worktree with no launch folder is not an error' \
   launch_fn abandon_worktree "$MANAGED/feat-lf-never"
 git -C "$PRIMARY" branch -D feat/lf-create feat/lf-none feat/lf-prune feat/lf-rm-link feat/lf-abandon >/dev/null 2>&1 || true
+
+section 'pr isolated launch'
+
+# Review mode (no --no-review) starts claude in the empty launch folder with
+# the user's own settings only, and the worktree reachable by --add-dir.
+iso_var=CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD
+iso_launch_root=$MANAGED/.clwt-launch
+iso_settings=$HOME/.claude/settings.json
+mkdir -p "$HOME/.claude"
+# clwt must run inside the primary clone; the variable is exported to it only.
+iso_clwt_exported() { (cd "$PRIMARY" && env "$iso_var=1" "$CLWT" "$@"); }
+check 'fixture: no user settings file exists before the section runs' test ! -e "$iso_settings"
+
+pr_meta 1001 feat/iso-launch false
+launch_reset
+iso_clwt_exported pr 1001 >/dev/null 2>&1 || true
+iso_wt=$MANAGED/feat-iso-launch
+iso_dir=$(pr_session_dir feat-iso-launch)
+iso_ctx=$(pr_context_path feat-iso-launch)
+check 'fixture: the review launch reached claude' test -n "$(launched pwd)"
+check 'fixture: the worktree exists and the launch folder is a different, empty folder' \
+  test -d "$iso_wt" -a -d "$iso_launch_root/feat-iso-launch" -a -z "$(ls -A "$iso_launch_root/feat-iso-launch")"
+check_equals 'review launch starts claude in the launch folder, not the worktree' \
+  "$iso_launch_root/feat-iso-launch" "$(launched pwd)"
+check_equals 'review launch passes --setting-sources user and --add-dir for the worktree before the prompt fence' \
+  "--name
+PR-1001
+--setting-sources
+user
+--add-dir
+$iso_wt
+--add-dir
+$iso_dir
+--
+/pr-review 1001 $iso_ctx" "$(launched_arg_list)"
+check_equals 'review launch keeps the prompt as the last two arguments' \
+  "--
+/pr-review 1001 $iso_ctx" "$(launched_arg_list | tail -2)"
+check_equals 'review launch unsets CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD that the caller exported' \
+  '' "$(launched ADDL_DIRS_CLAUDE_MD)"
+
+# Positive control: the same exported variable does reach a --no-review
+# launch, so the empty value above comes from the unset and not the harness.
+pr_meta 1002 feat/iso-no-review false
+launch_reset
+iso_clwt_exported pr 1002 --no-review >/dev/null 2>&1 || true
+check_equals 'no-review launch starts in the worktree' \
+  "$MANAGED/feat-iso-no-review" "$(launched pwd)"
+check_equals 'no-review launch has no isolation arguments' '--name PR-1002' "$(launched args)"
+check_equals 'no-review launch keeps the caller exported variable (control for the unset)' \
+  set "$(launched ADDL_DIRS_CLAUDE_MD)"
+check 'no-review launch creates no launch folder' test ! -e "$iso_launch_root/feat-iso-no-review"
+
+# The same worktree again: this takes the reuse path.
+launch_reset
+iso_clwt_exported pr 1001 >/dev/null 2>&1 || true
+check_equals 'review launch on a reused worktree is isolated too (folder)' \
+  "$iso_launch_root/feat-iso-launch" "$(launched pwd)"
+check_equals 'review launch on a reused worktree is isolated too (arguments)' \
+  "--name
+PR-1001
+--setting-sources
+user
+--add-dir
+$iso_wt
+--add-dir
+$iso_dir
+--
+/pr-review 1001 $iso_ctx" "$(launched_arg_list)"
+check_equals 'review launch on a reused worktree unsets the variable' \
+  '' "$(launched ADDL_DIRS_CLAUDE_MD)"
+check 'fixture: that second run really reused the worktree (marker present)' \
+  git -C "$PRIMARY" config --get branch.feat/iso-launch.worktree-pr-url
+
+# Withheld prompt: a pull request that touches .claude gets no startup prompt
+# but is still isolated.
+pr_meta_with_file 1003 feat/iso-withheld false '.claude/agents/reviewer.md' 'shipped agent'
+launch_reset
+iso_clwt_exported pr 1003 >/dev/null 2>&1 || true
+check 'fixture: the withheld launch reached claude' test -n "$(launched pwd)"
+check_equals 'a review launch whose prompt is withheld for a .claude PR still starts in the launch folder' \
+  "$iso_launch_root/feat-iso-withheld" "$(launched pwd)"
+check_equals 'a review launch whose prompt is withheld for a .claude PR passes --setting-sources user and --add-dir <worktree> and no prompt' \
+  "--name PR-1003 --setting-sources user --add-dir $MANAGED/feat-iso-withheld" "$(launched args)"
+check_equals 'a withheld review launch unsets the variable' '' "$(launched ADDL_DIRS_CLAUDE_MD)"
+check 'fixture: the withheld pull request does ship a .claude file' \
+  test -f "$MANAGED/feat-iso-withheld/.claude/agents/reviewer.md"
+
+# --- refusals, each before any worktree exists --------------------------------
+
+# refused_review_checks <label> <number> <worktree-name> <expected text> <clwt args...>
+refused_review_checks() {
+  local label=$1 number=$2 wtname=$3 needle=$4 out rc=0
+  shift 4
+  launch_reset
+  out=$(clwt pr "$number" "$@" 2>&1) || rc=$?
+  check "$label: exits non-zero" test "$rc" -ne 0
+  check_contains "$label: names the cause" "$needle" "$out"
+  check_contains "$label: hints at --no-review" '--no-review' "$out"
+  check "$label: claude was not started" test -z "$(launched pwd)"
+  check "$label: no worktree directory was created" test ! -e "$MANAGED/$wtname"
+  check "$label: no launch folder was created" test ! -e "$iso_launch_root/$wtname"
+  if git -C "$PRIMARY" worktree list --porcelain | grep -qF "/$wtname"; then
+    not_ok "$label: no worktree is registered"
+  else
+    ok "$label: no worktree is registered"
+  fi
+}
+
+pr_meta 1010 feat/iso-refuse-sources false
+refused_review_checks 'review mode refuses a passthrough --setting-sources' 1010 feat-iso-refuse-sources \
+  '--setting-sources' -- --setting-sources project
+pr_meta 1011 feat/iso-refuse-settings false
+refused_review_checks 'review mode refuses a passthrough --settings' 1011 feat-iso-refuse-settings \
+  '--settings' -- --settings /tmp/x.json
+pr_meta 1012 feat/iso-refuse-equals false
+refused_review_checks 'review mode refuses --settings=<file> in the equals form' 1012 feat-iso-refuse-equals \
+  '--settings' -- --settings=/tmp/x.json
+pr_meta 1013 feat/iso-refuse-sources-eq false
+refused_review_checks 'review mode refuses --setting-sources=<value> in the equals form' 1013 feat-iso-refuse-sources-eq \
+  '--setting-sources' -- --setting-sources=project,local
+
+# A refusal also comes before the reuse path touches an existing worktree.
+check 'fixture: feat-iso-launch is an existing worktree for pull request 1001' test -d "$iso_wt"
+launch_reset
+reuse_refuse_out=$(clwt pr 1001 -- --setting-sources project 2>&1) && reuse_refuse_rc=0 || reuse_refuse_rc=$?
+check 'review mode refuses a passthrough --setting-sources on an existing worktree' test "$reuse_refuse_rc" -ne 0
+check_contains 'that refusal names the cause' '--setting-sources' "$reuse_refuse_out"
+check_not_contains 'that refusal comes before the worktree is refreshed' 'updating pull request #1001' "$reuse_refuse_out"
+check 'that refusal started no claude' test -z "$(launched pwd)"
+
+# Controls: the same passthrough is forwarded untouched under --no-review, so
+# the refusal is specific to review mode.
+launch_reset
+clwt pr 1010 --no-review -- --setting-sources project >/dev/null 2>&1 || true
+check_equals 'no-review forwards a passthrough --setting-sources untouched' \
+  '--name PR-1010 --setting-sources project' "$(launched args)"
+launch_reset
+clwt pr 1011 --no-review -- --settings /tmp/x.json >/dev/null 2>&1 || true
+check_equals 'no-review forwards a passthrough --settings untouched' \
+  '--name PR-1011 --settings /tmp/x.json' "$(launched args)"
+clwt remove feat/iso-refuse-sources >/dev/null 2>&1 || true
+clwt remove feat/iso-refuse-settings >/dev/null 2>&1 || true
+
+# User settings that set the variable. The literal match covers any spelling
+# of the JSON around the name.
+printf '{\n  "env": {\n    "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "1"\n  }\n}\n' >"$iso_settings"
+check 'fixture: the user settings file names the variable' grep -q "$iso_var" "$iso_settings"
+pr_meta 1020 feat/iso-settings false
+refused_review_checks 'review mode refuses when user settings env sets CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD' \
+  1020 feat-iso-settings "$iso_var"
+launch_reset
+clwt pr 1020 --no-review >/dev/null 2>&1 || true
+check 'no-review still launches with that settings file (the refusal is review-only)' test -n "$(launched pwd)"
+clwt remove feat/iso-settings >/dev/null 2>&1 || true
+
+# A settings file that is a symlink is read through.
+mkdir -p "$TMP/iso-real-settings"
+mv "$iso_settings" "$TMP/iso-real-settings/settings.json"
+ln -s "$TMP/iso-real-settings/settings.json" "$iso_settings"
+check 'fixture: the settings file is a symlink to a file naming the variable' \
+  test -L "$iso_settings" -a -n "$(grep -l "$iso_var" "$TMP/iso-real-settings/settings.json")"
+pr_meta 1021 feat/iso-settings-link false
+refused_review_checks 'review mode follows a symlinked user settings file' 1021 feat-iso-settings-link "$iso_var"
+rm -f "$iso_settings"
+
+# Settings that do not name the variable do not block a review.
+printf '{\n  "env": {\n    "OTHER": "1"\n  }\n}\n' >"$iso_settings"
+pr_meta 1022 feat/iso-settings-clean false
+launch_reset
+clwt pr 1022 >/dev/null 2>&1 || true
+check_equals 'review mode launches when the user settings do not set the variable' \
+  "$iso_launch_root/feat-iso-settings-clean" "$(launched pwd)"
+rm -f "$iso_settings"
+
+# CLAUDE_CONFIG_DIR decides which settings file claude reads.
+iso_cfg=$TMP/iso-config-dir
+mkdir -p "$iso_cfg"
+printf '{"env":{"CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD":"1"}}\n' >"$iso_cfg/settings.json"
+check 'fixture: the home settings file is absent and the config dir file names the variable' \
+  test ! -e "$iso_settings" -a -n "$(grep -l "$iso_var" "$iso_cfg/settings.json")"
+pr_meta 1030 feat/iso-cfgdir false
+launch_reset
+cfg_out=$(CLAUDE_CONFIG_DIR=$iso_cfg clwt pr 1030 2>&1) && cfg_rc=0 || cfg_rc=$?
+check 'review mode reads the settings file under CLAUDE_CONFIG_DIR when it is set' test "$cfg_rc" -ne 0
+check_contains 'the CLAUDE_CONFIG_DIR refusal names the variable' "$iso_var" "$cfg_out"
+check 'the CLAUDE_CONFIG_DIR refusal started no claude' test -z "$(launched pwd)"
+check 'the CLAUDE_CONFIG_DIR refusal created no worktree' test ! -e "$MANAGED/feat-iso-cfgdir"
+
+# Inverse: home settings name the variable but CLAUDE_CONFIG_DIR points at a
+# clean directory, so only the lookup order lets this launch through.
+iso_clean_cfg=$TMP/iso-clean-config-dir
+mkdir -p "$iso_clean_cfg"
+printf '{}\n' >"$iso_clean_cfg/settings.json"
+printf '{"env":{"CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD":"1"}}\n' >"$iso_settings"
+launch_reset
+CLAUDE_CONFIG_DIR=$iso_clean_cfg clwt pr 1030 >/dev/null 2>&1 || true
+check_equals 'review mode ignores the home settings file when CLAUDE_CONFIG_DIR points elsewhere' \
+  "$iso_launch_root/feat-iso-cfgdir" "$(launched pwd)"
+rm -f "$iso_settings"
+
+# --- a failed checkout, end to end -------------------------------------------
+
+pr_meta 1040 feat/iso-checkout-fails false
+printf 'checkoutFails=true\n' >>"$CLWT_GH_PRS/1040"
+launch_reset
+co_out=$(clwt pr 1040 2>&1) && co_rc=0 || co_rc=$?
+check 'fixture: the checkout was attempted and failed' test "$co_rc" -ne 0
+check_contains 'fixture: gh was asked to check the pull request out' 'gh stub: pr checkout 1040' "$co_out"
+check 'a failed checkout leaves no launch folder behind' test ! -e "$iso_launch_root/feat-iso-checkout-fails"
+check 'a failed checkout leaves no worktree behind' test ! -e "$MANAGED/feat-iso-checkout-fails"
+check 'fixture: the launch root itself still exists, so absence is meaningful' test -d "$iso_launch_root"
+
+# --- a worktree path containing a space ---------------------------------------
+
+iso_space_vol="$TMP/spaced volume"
+mkdir -p "$iso_space_vol/worktrees/owner/project"
+iso_space_link_target=$(readlink "$HOME/github/.worktrees")
+rm "$HOME/github/.worktrees"
+ln -s "$iso_space_vol/worktrees" "$HOME/github/.worktrees"
+iso_space_managed=$(cd "$iso_space_vol/worktrees/owner/project" && pwd -P)
+pr_meta 1050 feat/iso-space false
+launch_reset
+clwt pr 1050 >/dev/null 2>&1 || true
+check_contains 'fixture: the managed root path contains a space' ' ' "$iso_space_managed"
+check_equals 'review launch handles a worktree path with a space (folder)' \
+  "$iso_space_managed/.clwt-launch/feat-iso-space" "$(launched pwd)"
+check_equals 'review launch handles a worktree path with a space (one argument for the worktree)' \
+  "$iso_space_managed/feat-iso-space" "$(launched_arg_list | sed -n 6p)"
+check_equals 'the --add-dir flag precedes that spaced path' '--add-dir' "$(launched_arg_list | sed -n 5p)"
+clwt remove feat/iso-space >/dev/null 2>&1 || true
+rm "$HOME/github/.worktrees"
+ln -s "$iso_space_link_target" "$HOME/github/.worktrees"
+check_equals 'fixture: the worktrees symlink is restored' "$TMP/other-volume/worktrees" "$(readlink "$HOME/github/.worktrees")"
 
 section 'gh stub self-checks'
 

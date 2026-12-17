@@ -271,6 +271,12 @@ parse_launch_args() {
 # here because launch() reads it for every subcommand, under `set -u`.
 PR_REVIEW_SKIPPED=0
 
+# Review-mode isolation, set by finish_pr_context and read by launch(). An empty
+# LAUNCH_CWD means "start in the target"; LAUNCH_UNSET_ADDL_DIRS_MD=1 makes
+# launch() remove the variable from claude's environment.
+LAUNCH_CWD=''
+LAUNCH_UNSET_ADDL_DIRS_MD=0
+
 # The claude session UI hides everything printed before it starts, so a skip
 # warning is unreadable unless the launch waits. Both streams must be terminals
 # so a redirected stderr never waits on an invisible prompt.
@@ -308,8 +314,13 @@ launch() {
     argv+=("${LAUNCH_ARGS[@]}")
   fi
 
+  [[ -z $LAUNCH_CWD ]] || target=$LAUNCH_CWD
   cd -P "$target" || die "cannot enter directory: $target"
   export CLWT_REPO_ROOT="$primary"
+  # A `VAR=` prefix would only empty it; claude reads an empty value as set.
+  if ((LAUNCH_UNSET_ADDL_DIRS_MD)); then
+    unset CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD
+  fi
 
   note "launching claude in $target"
   if ((${#argv[@]})); then
@@ -1655,11 +1666,23 @@ finish_pr_context() {
   local no_review=$1 number=$2 ctx_ok=$3 target=$4 base_ref=$5 head_oid=$6
   local msg="${PR_CONTEXT_ERROR:-could not fetch the review context for pull request #$number}"
   PR_REVIEW_SKIPPED=0
+  LAUNCH_CWD=''
+  LAUNCH_UNSET_ADDL_DIRS_MD=0
   if ((no_review)); then
     ((ctx_ok)) || warn "$msg"
     return 0
   fi
   ((ctx_ok)) || die "$msg; run 'clwt pr $number --no-review' to skip it"
+
+  # Isolated whether or not the prompt is withheld below. Created only now,
+  # after the checkout and the context fetch both succeeded.
+  local worktree
+  worktree=$(cd -P "$target" 2>/dev/null && pwd -P) ||
+    die "cannot resolve the worktree for pull request #$number: $target"
+  ensure_launch_folder "${worktree##*/}"
+  LAUNCH_CWD=$LAUNCH_FOLDER
+  LAUNCH_UNSET_ADDL_DIRS_MD=1
+  LAUNCH_ARGS+=(--setting-sources user --add-dir "$worktree")
   if pr_shadows_skills "$target" "$PR_CONTEXT_BASE_REMOTE/$base_ref" "$head_oid" \
     "$PR_CONTEXT_BASE_OID" "$PR_CONTEXT_MERGE_BASE"; then
     warn "pull request #$number ${PR_SHADOW_REASON:-touches a path under .claude} — the review was not started automatically"
@@ -1671,6 +1694,29 @@ finish_pr_context() {
   # etc.) so it is never read as one more value for that option instead of its
   # own argument.
   LAUNCH_ARGS+=(--add-dir "$SESSION_FOLDER" -- "/pr-review $number $SESSION_FOLDER/pr-context.md")
+}
+
+# Review mode must not let the caller redirect claude's settings or turn the
+# extra-directory instruction files back on. Runs before any worktree is made
+# or reused, so a refusal leaves nothing behind. The settings check is a literal
+# match, not a JSON parse: it fails closed on any spelling of the name.
+refuse_unisolatable_review() {
+  local number=$1 arg settings rc=0
+  for arg in ${LAUNCH_ARGS[@]+"${LAUNCH_ARGS[@]}"}; do
+    case $arg in
+      --setting-sources* | --settings*)
+        die "review mode cannot run with passthrough $arg; run 'clwt pr $number --no-review' to pass it"
+        ;;
+    esac
+  done
+  settings=${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json
+  [[ -e $settings ]] || return 0
+  grep -qF CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD "$settings" 2>/dev/null || rc=$?
+  case $rc in
+    0) die "$settings sets CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD, which review mode cannot isolate; remove it or run 'clwt pr $number --no-review'" ;;
+    1) return 0 ;;
+    *) die "cannot read $settings to check review isolation; run 'clwt pr $number --no-review' to skip it" ;;
+  esac
 }
 
 reuse_pr_or_refuse() {
@@ -2084,6 +2130,8 @@ cmd_pr() {
   # directory name below — both describe the fork's own head branch, so a
   # hostile PR could otherwise choose its own session name.
   LAUNCH_NAME="PR-$number"
+
+  ((no_review)) || refuse_unisolatable_review "$number"
 
   require_gh pr
 
