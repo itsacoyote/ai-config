@@ -1182,6 +1182,7 @@ PR_CONTEXT_BASE_REF=''
 PR_CONTEXT_BASE_REMOTE=''
 PR_CONTEXT_BASE_OID=''
 PR_CONTEXT_MERGE_BASE=''
+PR_CONTEXT_LAUNCH_FOLDER=''
 write_pr_context() {
   local number=$1 pr_url=$2 expected_oid=$3 name=$4 head_ref=$5 cross=$6
   local no_review=$7 worktree_arg=$8
@@ -1191,6 +1192,7 @@ write_pr_context() {
   PR_CONTEXT_BASE_REMOTE=''
   PR_CONTEXT_BASE_OID=''
   PR_CONTEXT_MERGE_BASE=''
+  PR_CONTEXT_LAUNCH_FOLDER=''
   ensure_session_folder "$name"
   folder=$SESSION_FOLDER
   rm -f "$folder/pr-context.md"
@@ -1399,6 +1401,9 @@ write_pr_context() {
   # Taken after the final head check so the Checkout line describes the
   # worktree as it is when the file is written.
   local worktree wt_head wt_status isolation_line launch_folder_line='' checkout_state dirty_state
+  # An empty argument would make `cd -P ""` resolve to clwt's own directory.
+  [[ -n $worktree_arg ]] ||
+    abort_pr_context "no worktree path was given for pull request #$number" || return 1
   worktree=$(cd -P "$worktree_arg" 2>"$CLWT_PR_ERR_FILE" && pwd -P) ||
     abort_pr_context "cannot resolve the worktree for pull request #$number: $worktree_arg" || return 1
   valid_header_path "$worktree" ||
@@ -1408,7 +1413,10 @@ write_pr_context() {
   else
     isolation_line='on'
     launch_folder_line="$managed_root/.clwt-launch/${worktree##*/}"
+    valid_header_path "$launch_folder_line" ||
+      abort_pr_context "the launch folder path for pull request #$number is not a safe absolute single-line path" || return 1
   fi
+  PR_CONTEXT_LAUNCH_FOLDER=$launch_folder_line
   wt_head=$(git -C "$worktree" rev-parse HEAD 2>"$CLWT_PR_ERR_FILE") ||
     abort_pr_context "git rev-parse failed in the worktree for pull request #$number: $(pr_err_text)" || return 1
   if [[ $wt_head == "$expected_oid" ]]; then
@@ -1718,6 +1726,10 @@ finish_pr_context() {
   worktree=$(cd -P "$target" 2>/dev/null && pwd -P) ||
     die "cannot resolve the worktree for pull request #$number: $target"
   ensure_launch_folder "${worktree##*/}"
+  # pr-review trusts the header's Launch folder line only when it equals the
+  # folder claude starts in.
+  [[ $LAUNCH_FOLDER == "$PR_CONTEXT_LAUNCH_FOLDER" ]] ||
+    die "launch folder $LAUNCH_FOLDER does not match the context file's ${PR_CONTEXT_LAUNCH_FOLDER:-(none)}"
   # The launch folder is claude's working directory, so anything a past
   # session wrote there (a CLAUDE.md, a .claude/) would load as project config.
   [[ -z $(ls -A "$LAUNCH_FOLDER") ]] ||

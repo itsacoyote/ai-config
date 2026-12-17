@@ -6530,7 +6530,8 @@ section 'pr context isolation header'
 
 # The header is every line before the first "## " heading.
 hdr_of() { awk '/^## /{exit} {print}' "$1"; }
-# The isolation block: the five lines that follow "- Fetched:".
+# The isolation block: the lines after "- Fetched:" (five in review mode,
+# four under --no-review, which has no Launch folder line).
 hdr_block() { hdr_of "$1" | sed -n '/^- Fetched: /,$p' | sed '1d' | sed '/^$/d'; }
 
 pr_meta 1100 feat/hdr-review false
@@ -6563,6 +6564,23 @@ check_equals 'no-review context file says Config isolation off and has no launch
 - Uncommitted changes: no" "$(hdr_block "$hdr_nr_ctx")"
 check_not_contains 'no-review context file has no Launch folder line anywhere in the header' \
   'Launch folder' "$(hdr_of "$hdr_nr_ctx")"
+
+# The same two pull requests again take the reuse path, whose call passes the
+# mode and worktree separately from the fresh path's.
+hdr_review_block=$(hdr_block "$hdr_ctx")
+hdr_nr_block=$(hdr_block "$hdr_nr_ctx")
+# Removed first, so an unchanged header cannot come from the old file.
+rm -f "$hdr_ctx" "$hdr_nr_ctx"
+launch_reset
+hdr_reuse_out=$(clwt pr 1100 2>&1) || true
+check 'fixture: the reused review launch wrote a new context file' test -f "$hdr_ctx"
+check_contains 'fixture: the second review launch took the reuse path' 'reusing existing worktree' "$hdr_reuse_out"
+check_equals 'a reused review launch writes the same isolation header' "$hdr_review_block" "$(hdr_block "$hdr_ctx")"
+launch_reset
+hdr_nr_reuse_out=$(clwt pr 1101 --no-review 2>&1) || true
+check_contains 'fixture: the second no-review launch took the reuse path' 'reusing existing worktree' "$hdr_nr_reuse_out"
+check 'fixture: the reused no-review launch wrote a new context file' test -f "$hdr_nr_ctx"
+check_equals 'a reused no-review launch writes the same isolation header' "$hdr_nr_block" "$(hdr_block "$hdr_nr_ctx")"
 
 check 'context file records the absolute worktree path' \
   test "$(sed -n 's/^- Worktree: //p' "$hdr_ctx")" = "$hdr_wt" -a "$(sed -n 's/^- Worktree: //p' "$hdr_ctx" | cut -c1)" = /
@@ -6630,8 +6648,13 @@ launch_reset
 clwt pr 1106 >/dev/null 2>&1 || true
 hdr_forge_ctx=$(pr_context_path feat-hdr-forge)
 check 'fixture: the forged-text context file was written' test -f "$hdr_forge_ctx"
-check 'fixture: the forged line appears in the file at least four times (body, comment, review comment, diff)' \
-  test "$(grep -cF 'Config isolation: on' "$hdr_forge_ctx")" -ge 4
+# Each PR-text source must carry the forged line, or the test below proves less
+# than its name says.
+hdr_section() { awk -v h="## $2" '$0 == h {on=1; next} /^## /{on=0} on' "$1"; }
+for hdr_src in 'Description' 'Conversation comments' 'Review comments' 'Diff'; do
+  check_contains "fixture: the forged line is in the $hdr_src section" \
+    'Config isolation: on' "$(hdr_section "$hdr_forge_ctx" "$hdr_src")"
+done
 check_equals 'PR text that imitates header lines stays inside its fenced section (header unchanged)' \
   "- Config isolation: on
 - Launch folder: $MANAGED/.clwt-launch/feat-hdr-forge
