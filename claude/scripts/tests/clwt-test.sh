@@ -6126,6 +6126,120 @@ rm -f "$TMP/hanggit.blocked" "$TMP/hanggit.resume" "$TMP/clwt-dg-kill.out"
 git -C "$PRIMARY" worktree remove --force "$MANAGED/feat-dg-clean-kill" >/dev/null 2>&1
 git -C "$PRIMARY" branch -D feat/dg-clean-kill >/dev/null 2>&1
 
+section 'pr launch folder'
+
+# No launch path calls ensure_launch_folder yet, so the tests run the real
+# script with its final `main "$@"` line replaced by "run the named function".
+# The assertion on the last line keeps this from silently testing nothing if
+# the script's entry point changes.
+launch_harness=$TMP/clwt-launch-harness
+check_equals 'fixture: the script ends with the main call the harness replaces' \
+  'main "$@"' "$(tail -n 1 "$CLWT")"
+sed '$d' "$CLWT" >"$launch_harness"
+printf 'require_repo\n"$@"\nprintf "%%s\\n" "${LAUNCH_FOLDER:-}"\n' >>"$launch_harness"
+launch_fn() { (cd "$PRIMARY" && bash "$launch_harness" "$@"); }
+launch_root=$MANAGED/.clwt-launch
+
+# --- created under the managed root, outside every checkout -----------------
+
+launch_reset
+clwt new feat/lf-create >/dev/null 2>&1
+lf_out=$(launch_fn ensure_launch_folder feat-lf-create 2>&1)
+lf_expected=$launch_root/feat-lf-create
+check_equals 'ensure_launch_folder sets LAUNCH_FOLDER to the resolved path' "$lf_expected" "$lf_out"
+check 'fixture: the launch folder exists and is empty' \
+  test -d "$lf_expected" -a -z "$(ls -A "$lf_expected")"
+lf_worktrees=$(git -C "$PRIMARY" worktree list --porcelain | sed -n 's/^worktree //p')
+check 'fixture: the primary checkout and a second worktree are both listed' \
+  test "$(printf '%s\n' "$lf_worktrees" | wc -l | tr -d ' ')" -ge 2
+lf_inside=0
+lf_checked=0
+while IFS= read -r wt; do
+  # Earlier sections leave registered worktrees whose folders are gone.
+  wt=$(cd "$wt" 2>/dev/null && pwd -P) || continue
+  lf_checked=$((lf_checked + 1))
+  case $lf_expected in "$wt" | "$wt"/*) lf_inside=1 ;; esac
+done <<<"$lf_worktrees"
+check 'fixture: at least two existing worktrees were compared' test "$lf_checked" -ge 2
+check_equals 'launch folder is created under the managed root outside the primary checkout and its git dir' \
+  0 "$lf_inside"
+case $lf_expected in "$MANAGED"/.clwt-launch/*) lf_in_managed=1 ;; *) lf_in_managed=0 ;; esac
+check_equals 'launch folder is under the managed launch root' 1 "$lf_in_managed"
+case $lf_expected in "$PRIMARY"/.git/* | "$PRIMARY"/.git) lf_in_git=1 ;; *) lf_in_git=0 ;; esac
+check_equals 'launch folder is outside the git dir' 0 "$lf_in_git"
+
+# --- symlink guards ----------------------------------------------------------
+
+lf_evil=$TMP/evil-launch-folder
+mkdir -p "$lf_evil"
+ln -s "$lf_evil" "$launch_root/feat-lf-link"
+lf_link_out=$(launch_fn ensure_launch_folder feat-lf-link 2>&1) && lf_link_rc=0 || lf_link_rc=$?
+check 'launch folder creation refuses a symlinked launch folder' test "$lf_link_rc" -ne 0
+check_contains 'the refusal names the symlinked launch folder' \
+  'refusing a symlinked launch folder' "$lf_link_out"
+check 'a symlinked launch folder leaves its target untouched' test -z "$(ls -A "$lf_evil")"
+rm -f "$launch_root/feat-lf-link"
+
+lf_evil_parent=$TMP/evil-launch-parent
+mkdir -p "$lf_evil_parent"
+mv "$launch_root" "$TMP/launch-root-backup"
+ln -s "$lf_evil_parent" "$launch_root"
+lf_par_out=$(launch_fn ensure_launch_folder feat-lf-parent 2>&1) && lf_par_rc=0 || lf_par_rc=$?
+check 'launch folder creation refuses a symlinked .clwt-launch parent' test "$lf_par_rc" -ne 0
+check_contains 'the refusal names the symlinked launch directory' \
+  'refusing a symlinked launch directory' "$lf_par_out"
+check 'a symlinked .clwt-launch parent leaves its target untouched' test -z "$(ls -A "$lf_evil_parent")"
+rm -f "$launch_root"
+mv "$TMP/launch-root-backup" "$launch_root"
+
+# --- remove and prune --------------------------------------------------------
+
+printf 'x\n' >"$lf_expected/leftover.txt"
+check 'fixture: the launch folder holds a file before removal' test -f "$lf_expected/leftover.txt"
+check 'clwt remove deletes the launch folder with the session folder' clwt remove feat/lf-create
+check 'the launch folder is gone after remove' test ! -e "$lf_expected"
+check 'the launch root itself is kept' test -d "$launch_root"
+
+launch_reset
+clwt new feat/lf-none >/dev/null 2>&1
+check 'fixture: no launch folder exists for feat-lf-none' test ! -e "$launch_root/feat-lf-none"
+check 'clwt remove succeeds when no launch folder exists' clwt remove feat/lf-none
+
+launch_reset
+clwt new feat/lf-prune >/dev/null 2>&1
+launch_fn ensure_launch_folder feat-lf-prune >/dev/null 2>&1
+check 'fixture: the launch folder exists before pruning' test -d "$launch_root/feat-lf-prune"
+pr_state feat/lf-prune MERGED
+clwt prune --yes >/dev/null 2>&1
+check 'fixture: prune removed the worktree' test ! -d "$MANAGED/feat-lf-prune"
+check 'clwt prune deletes the launch folder of a pruned worktree' test ! -e "$launch_root/feat-lf-prune"
+
+# A symlinked launch folder must be refused before the worktree is touched.
+launch_reset
+clwt new feat/lf-rm-link >/dev/null 2>&1
+mkdir -p "$TMP/evil-rm-launch"
+ln -s "$TMP/evil-rm-launch" "$launch_root/feat-lf-rm-link"
+check_fails 'remove refuses a symlinked launch folder' clwt remove feat/lf-rm-link
+check 'the worktree still exists after that refusal' test -d "$MANAGED/feat-lf-rm-link"
+check 'the symlink target is untouched' test -d "$TMP/evil-rm-launch"
+rm -f "$launch_root/feat-lf-rm-link"
+clwt remove feat/lf-rm-link >/dev/null 2>&1
+
+# --- failed-checkout cleanup (abandon_worktree) ------------------------------
+# Runs abandon_worktree directly: a failed-checkout run cannot reach it with a
+# launch folder until the launch path creates one (the next task's call site).
+launch_reset
+clwt new feat/lf-abandon >/dev/null 2>&1
+launch_fn ensure_launch_folder feat-lf-abandon >/dev/null 2>&1
+check 'fixture: the launch folder exists before abandon' test -d "$launch_root/feat-lf-abandon"
+launch_fn abandon_worktree "$MANAGED/feat-lf-abandon" >/dev/null 2>&1
+check 'abandon_worktree removes the worktree' test ! -d "$MANAGED/feat-lf-abandon"
+check 'abandon_worktree leaves no launch folder behind' test ! -e "$launch_root/feat-lf-abandon"
+launch_fn abandon_worktree "$MANAGED/feat-lf-never" >/dev/null 2>&1
+check 'abandon_worktree with no launch folder is not an error' \
+  launch_fn abandon_worktree "$MANAGED/feat-lf-never"
+git -C "$PRIMARY" branch -D feat/lf-create feat/lf-none feat/lf-prune feat/lf-rm-link feat/lf-abandon >/dev/null 2>&1 || true
+
 section 'gh stub self-checks'
 
 # stub_checkout <pr-number> [gh-args...] — invokes the gh stub's `pr checkout`

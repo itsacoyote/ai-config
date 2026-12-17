@@ -474,6 +474,7 @@ ensure_available_path() {
 # the .env this function exists to provide.
 abandon_worktree() {
   git worktree remove --force "$1" 2>/dev/null || true
+  (remove_launch_folder "${1##*/}") 2>/dev/null || true
 }
 
 copy_worktree_includes() {
@@ -988,6 +989,56 @@ remove_session_folder() {
       [[ ! -L $name ]] &&
       rm -rf -- "./$name"
   ) || die "cannot remove session folder: $SESSION_FOLDER"
+}
+
+# The review launch folder: an empty folder at <managed_root>/.clwt-launch/<name>
+# that review mode starts claude in. It sits beside the worktrees, never inside
+# the primary checkout, `.git`, or a worktree, so claude's upward walk for
+# project instructions finds none. Same guards as the session folder.
+refuse_symlinked_launch_path() {
+  local name=$1
+  [[ ! -L "$managed_root/.clwt-launch" ]] ||
+    die "refusing a symlinked launch directory: $managed_root/.clwt-launch"
+  [[ ! -L "$managed_root/.clwt-launch/$name" ]] ||
+    die "refusing a symlinked launch folder: $managed_root/.clwt-launch/$name"
+}
+
+# Sets LAUNCH_FOLDER to the physically resolved <dir>, which must still land
+# under the launch root.
+resolve_launch_folder() {
+  local dir=$1 resolved
+  resolved=$(cd -P "$dir" 2>/dev/null && pwd -P) ||
+    die "cannot resolve launch folder: $dir"
+  case $resolved in
+    "$managed_root/.clwt-launch/"*) ;;
+    *) die "launch folder resolved outside the launch root: $resolved" ;;
+  esac
+  LAUNCH_FOLDER=$resolved
+}
+
+# Creates (if needed) and resolves the launch folder for <name>. Sets
+# LAUNCH_FOLDER.
+ensure_launch_folder() {
+  local name=$1 dir
+  refuse_symlinked_launch_path "$name"
+  dir="$managed_root/.clwt-launch/$name"
+  mkdir -p "$dir" || die "cannot create launch folder: $dir"
+  resolve_launch_folder "$dir"
+}
+
+# A launch folder that was never created is a no-op. Deleted from inside the
+# verified launch root for the same reason as remove_session_folder.
+remove_launch_folder() {
+  local name=$1 dir="$managed_root/.clwt-launch/$1"
+  refuse_symlinked_launch_path "$name"
+  [[ -e $dir ]] || return 0
+  resolve_launch_folder "$dir"
+  (
+    cd -P "$managed_root/.clwt-launch" &&
+      [[ $(pwd -P) == "$managed_root/.clwt-launch" ]] &&
+      [[ ! -L $name ]] &&
+      rm -rf -- "./$name"
+  ) || die "cannot remove launch folder: $LAUNCH_FOLDER"
 }
 
 valid_host() {
@@ -1818,6 +1869,7 @@ remove_worktree() {
   # worktree already gone while the tampered session path is still
   # unresolved — a worse partial-failure state than refusing up front.
   refuse_symlinked_session_path "${target##*/}"
+  refuse_symlinked_launch_path "${target##*/}"
 
   local ignored
   ignored=$(worktree_ignored_files "$target") ||
@@ -1837,6 +1889,7 @@ remove_worktree() {
   # Shared by remove and prune (the only two callers), so a PR worktree's
   # pr-context.md is cleaned up regardless of which command removed it.
   remove_session_folder "${target##*/}"
+  remove_launch_folder "${target##*/}"
 
   if ((delete_branch)); then
     if [[ -n $verified_pr ]]; then
