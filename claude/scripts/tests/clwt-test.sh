@@ -3453,7 +3453,7 @@ pr_meta 905 feat/review-prompt-passthrough false
 launch_reset
 clwt pr 905 -- --name custom >/dev/null 2>&1
 check_equals 'pr keeps -- passthrough arguments before the review prompt' \
-  "--name PR-905 --name custom --setting-sources user --add-dir $MANAGED/feat-review-prompt-passthrough --add-dir $(pr_session_dir feat-review-prompt-passthrough) -- /pr-review 905 $(pr_context_path feat-review-prompt-passthrough)" \
+  "--name PR-905 --setting-sources user --add-dir $MANAGED/feat-review-prompt-passthrough --name custom --add-dir $(pr_session_dir feat-review-prompt-passthrough) -- /pr-review 905 $(pr_context_path feat-review-prompt-passthrough)" \
   "$(launched args)"
 
 # A developer's own passthrough ending in a VARIADIC option (one that takes
@@ -6393,6 +6393,26 @@ check 'review mode refuses a passthrough --setting-sources on an existing worktr
 check_contains 'that refusal names the cause' '--setting-sources' "$reuse_refuse_out"
 check_not_contains 'that refusal comes before the worktree is refreshed' 'updating pull request #1001' "$reuse_refuse_out"
 check 'that refusal started no claude' test -z "$(launched pwd)"
+
+# A file left in the launch folder would load as project config, so a
+# non-empty launch folder stops the review launch.
+printf 'planted\n' >"$iso_launch_root/feat-iso-launch/CLAUDE.md"
+check 'fixture: the launch folder for pull request 1001 now holds a planted CLAUDE.md' \
+  test -f "$iso_launch_root/feat-iso-launch/CLAUDE.md"
+launch_reset
+nonempty_out=$(clwt pr 1001 2>&1) && nonempty_rc=0 || nonempty_rc=$?
+check 'review launch refuses a non-empty launch folder' test "$nonempty_rc" -ne 0
+check_contains 'that refusal names the non-empty launch folder' 'launch folder is not empty' "$nonempty_out"
+check 'a non-empty launch folder started no claude' test -z "$(launched pwd)"
+rm -f "$iso_launch_root/feat-iso-launch/CLAUDE.md"
+
+# A passthrough that ends in `--` cannot turn the isolation arguments into
+# prompt text: they come before every passthrough argument.
+launch_reset
+clwt pr 1001 -- -- trailing >/dev/null 2>&1 || true
+check_equals 'isolation arguments come before a passthrough that ends in --' \
+  "--name PR-1001 --setting-sources user --add-dir $iso_wt -- trailing --add-dir $iso_dir -- /pr-review 1001 $iso_ctx" \
+  "$(launched args)"
 
 # Controls: the same passthrough is forwarded untouched under --no-review, so
 # the refusal is specific to review mode.

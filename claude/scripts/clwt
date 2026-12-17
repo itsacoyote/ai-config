@@ -1680,9 +1680,15 @@ finish_pr_context() {
   worktree=$(cd -P "$target" 2>/dev/null && pwd -P) ||
     die "cannot resolve the worktree for pull request #$number: $target"
   ensure_launch_folder "${worktree##*/}"
+  # The launch folder is claude's working directory, so anything a past
+  # session wrote there (a CLAUDE.md, a .claude/) would load as project config.
+  [[ -z $(ls -A "$LAUNCH_FOLDER") ]] ||
+    die "launch folder is not empty: $LAUNCH_FOLDER; run 'clwt remove ${worktree##*/}' or delete its contents"
   LAUNCH_CWD=$LAUNCH_FOLDER
   LAUNCH_UNSET_ADDL_DIRS_MD=1
-  LAUNCH_ARGS+=(--setting-sources user --add-dir "$worktree")
+  # First, so a passthrough ending in `--` or in an option awaiting its value
+  # cannot swallow them.
+  LAUNCH_ARGS=(--setting-sources user --add-dir "$worktree" ${LAUNCH_ARGS[@]+"${LAUNCH_ARGS[@]}"})
   if pr_shadows_skills "$target" "$PR_CONTEXT_BASE_REMOTE/$base_ref" "$head_oid" \
     "$PR_CONTEXT_BASE_OID" "$PR_CONTEXT_MERGE_BASE"; then
     warn "pull request #$number ${PR_SHADOW_REASON:-touches a path under .claude} — the review was not started automatically"
