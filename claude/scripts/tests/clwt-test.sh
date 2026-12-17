@@ -6158,15 +6158,31 @@ while IFS= read -r wt; do
   # Earlier sections leave registered worktrees whose folders are gone.
   wt=$(cd "$wt" 2>/dev/null && pwd -P) || continue
   lf_checked=$((lf_checked + 1))
-  case $lf_expected in "$wt" | "$wt"/*) lf_inside=1 ;; esac
+  case $lf_out in "$wt" | "$wt"/*) lf_inside=1 ;; esac
 done <<<"$lf_worktrees"
 check 'fixture: at least two existing worktrees were compared' test "$lf_checked" -ge 2
 check_equals 'launch folder is created under the managed root outside the primary checkout and its git dir' \
   0 "$lf_inside"
-case $lf_expected in "$MANAGED"/.clwt-launch/*) lf_in_managed=1 ;; *) lf_in_managed=0 ;; esac
+case $lf_out in "$MANAGED"/.clwt-launch/*) lf_in_managed=1 ;; *) lf_in_managed=0 ;; esac
 check_equals 'launch folder is under the managed launch root' 1 "$lf_in_managed"
-case $lf_expected in "$PRIMARY"/.git/* | "$PRIMARY"/.git) lf_in_git=1 ;; *) lf_in_git=0 ;; esac
+case $lf_out in "$PRIMARY"/.git/* | "$PRIMARY"/.git) lf_in_git=1 ;; *) lf_in_git=0 ;; esac
 check_equals 'launch folder is outside the git dir' 0 "$lf_in_git"
+
+# --- containment: names that resolve outside a per-name folder ---------------
+# Neither name is a symlink, so only the containment check in
+# resolve_launch_folder stops them: '..' resolves to the managed root itself,
+# '' to the shared launch root.
+
+lf_dotdot_out=$(launch_fn ensure_launch_folder .. 2>&1)
+lf_dotdot_rc=$?
+check_equals 'launch folder creation refuses the name ..' 2 "$lf_dotdot_rc"
+check_contains 'the .. refusal names the containment check' \
+  "launch folder resolved outside the launch root" "$lf_dotdot_out"
+lf_empty_out=$(launch_fn ensure_launch_folder '' 2>&1)
+lf_empty_rc=$?
+check_equals 'launch folder creation refuses an empty name' 2 "$lf_empty_rc"
+check_contains 'the empty-name refusal names the containment check' \
+  "launch folder resolved outside the launch root" "$lf_empty_out"
 
 # --- symlink guards ----------------------------------------------------------
 
