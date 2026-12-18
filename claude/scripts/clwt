@@ -1646,8 +1646,9 @@ finish_pr_context() {
   local worktree
   worktree=$(cd -P "$target" 2>/dev/null && pwd -P) ||
     die "cannot resolve the worktree for pull request #$number: $target"
-  # Not reset_launch_folder alone: ensure_launch_folder checks the launch
-  # directory and the context file's path before anything is deleted.
+  # Not reset_launch_folder alone: the launch-directory checks in
+  # ensure_launch_folder and the context-file comparison below must run before
+  # anything is deleted.
   ensure_launch_folder "${worktree##*/}"
   # pr-review trusts the header's Launch folder line only when it equals the
   # folder claude starts in.
@@ -1657,7 +1658,7 @@ finish_pr_context() {
   # The launch folder is claude's working directory, so anything left there
   # would load as project config. The reset leaves it empty, so only another
   # process writing into it between the reset and this check can fail it; no
-  # test reaches that.
+  # test reaches that, nor the listing failure.
   local launch_entries
   launch_entries=$(ls -A -- "$LAUNCH_FOLDER") ||
     die "cannot list launch folder: $LAUNCH_FOLDER"
