@@ -1042,15 +1042,18 @@ ensure_launch_folder() {
 # so a stray file or a .claude there would load as project config. It
 # legitimately holds one folder per worktree and nothing else.
 refuse_unsafe_launch_parent() {
-  local parent="$managed_root/.clwt-launch" entries entry
-  entries=$(ls -A -- "$parent") || die "cannot list launch directory: $parent"
-  while IFS= read -r entry; do
-    [[ -n $entry ]] || continue
-    [[ $entry != .claude ]] ||
-      die "refusing a .claude entry in the launch directory: $parent/$entry"
-    [[ -d "$parent/$entry" && ! -L "$parent/$entry" ]] ||
-      die "refusing a non-directory entry in the launch directory: $parent/$entry"
-  done <<<"$entries"
+  local parent="$managed_root/.clwt-launch" entry
+  local fix="delete it, since .clwt-launch should hold only per-worktree folders"
+  ls -A -- "$parent" >/dev/null || die "cannot list launch directory: $parent"
+  # A glob, not parsed `ls` output: a newline in a name or forced colour
+  # codes would otherwise name an entry that does not exist.
+  for entry in "$parent"/* "$parent"/.[!.]* "$parent"/..?*; do
+    [[ -e $entry || -L $entry ]] || continue
+    [[ ${entry##*/} != .claude ]] ||
+      die "refusing a .claude entry in the launch directory: $entry; $fix"
+    [[ -d $entry && ! -L $entry ]] ||
+      die "refusing a non-directory entry in the launch directory: $entry; $fix"
+  done
 }
 
 # A launch folder that was never created is a no-op. Deleted from inside the

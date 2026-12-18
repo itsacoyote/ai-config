@@ -6506,6 +6506,32 @@ rm -rf "$iso_launch_root/.claude"
 check 'fixture: the launch directory holds no CLAUDE.md and no .claude again' \
   test ! -e "$iso_launch_root/CLAUDE.md" -a ! -e "$iso_launch_root/.claude"
 
+# A symlink to a directory passes -d, so only the ! -L clause refuses it.
+mkdir -p "$TMP/parent-link-target"
+ln -s "$TMP/parent-link-target" "$iso_launch_root/feat-parent-link"
+check 'fixture: the launch directory holds a symlink to a directory' \
+  test -L "$iso_launch_root/feat-parent-link" -a -d "$iso_launch_root/feat-parent-link"
+launch_reset
+parent_link_out=$(clwt pr 1001 2>&1) && parent_link_rc=0 || parent_link_rc=$?
+check 'review launch refuses a symlinked directory in the launch directory' test "$parent_link_rc" -ne 0
+check_contains 'that refusal names the symlinked entry as a non-directory entry' 'non-directory entry in the launch directory' "$parent_link_out"
+check_contains 'that refusal says the entry can be deleted' 'should hold only per-worktree folders' "$parent_link_out"
+check 'a symlinked directory in the launch directory started no claude' test -z "$(launched pwd)"
+rm -f "$iso_launch_root/feat-parent-link"
+
+# Searchable but unreadable: mkdir -p on the existing launch folder still
+# succeeds, so only the listing check stops the launch.
+chmod 100 "$iso_launch_root"
+check 'fixture: the launch directory is unreadable but searchable' \
+  test ! -r "$iso_launch_root" -a -d "$iso_launch_root/feat-iso-launch"
+launch_reset
+parent_unlist_out=$(clwt pr 1001 2>&1) && parent_unlist_rc=0 || parent_unlist_rc=$?
+chmod 755 "$iso_launch_root"
+check 'review launch refuses an unlistable launch directory' test "$parent_unlist_rc" -ne 0
+check_contains 'that refusal says the launch directory cannot be listed' 'cannot list launch directory' "$parent_unlist_out"
+check 'an unlistable launch directory started no claude' test -z "$(launched pwd)"
+check 'fixture: the launch directory is readable again' test -r "$iso_launch_root"
+
 # A passthrough that ends in `--` cannot turn the isolation arguments into
 # prompt text: they come before every passthrough argument.
 launch_reset
