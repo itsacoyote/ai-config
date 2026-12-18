@@ -1034,7 +1034,23 @@ ensure_launch_folder() {
   refuse_symlinked_launch_path "$name"
   dir="$managed_root/.clwt-launch/$name"
   mkdir -p "$dir" || die "cannot create launch folder: $dir"
+  refuse_unsafe_launch_parent
   resolve_launch_folder "$dir"
+}
+
+# <managed_root>/.clwt-launch is on claude's upward walk from the launch folder,
+# so a stray file or a .claude there would load as project config. It
+# legitimately holds one folder per worktree and nothing else.
+refuse_unsafe_launch_parent() {
+  local parent="$managed_root/.clwt-launch" entries entry
+  entries=$(ls -A -- "$parent") || die "cannot list launch directory: $parent"
+  while IFS= read -r entry; do
+    [[ -n $entry ]] || continue
+    [[ $entry != .claude ]] ||
+      die "refusing a .claude entry in the launch directory: $parent/$entry"
+    [[ -d "$parent/$entry" && ! -L "$parent/$entry" ]] ||
+      die "refusing a non-directory entry in the launch directory: $parent/$entry"
+  done <<<"$entries"
 }
 
 # A launch folder that was never created is a no-op. Deleted from inside the
@@ -1878,7 +1894,10 @@ finish_pr_context() {
     die "launch folder $LAUNCH_FOLDER does not match the context file's ${PR_CONTEXT_LAUNCH_FOLDER:-(none)}"
   # The launch folder is claude's working directory, so anything a past
   # session wrote there (a CLAUDE.md, a .claude/) would load as project config.
-  [[ -z $(ls -A "$LAUNCH_FOLDER") ]] ||
+  local launch_entries
+  launch_entries=$(ls -A -- "$LAUNCH_FOLDER") ||
+    die "cannot list launch folder: $LAUNCH_FOLDER"
+  [[ -z $launch_entries ]] ||
     die "launch folder is not empty: $LAUNCH_FOLDER; run 'clwt remove ${worktree##*/}' or delete its contents"
   LAUNCH_CWD=$LAUNCH_FOLDER
   LAUNCH_UNSET_ADDL_DIRS_MD=1

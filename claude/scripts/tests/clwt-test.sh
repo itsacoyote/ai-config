@@ -6460,6 +6460,52 @@ check_contains 'that refusal names the non-empty launch folder' 'launch folder i
 check 'a non-empty launch folder started no claude' test -z "$(launched pwd)"
 rm -f "$iso_launch_root/feat-iso-launch/CLAUDE.md"
 
+# Only a hidden entry: a plain `ls` would list nothing and pass the folder.
+mkdir -p "$iso_launch_root/feat-iso-launch/.claude"
+printf '{}\n' >"$iso_launch_root/feat-iso-launch/.claude/settings.json"
+check 'fixture: the launch folder holds only a hidden .claude/settings.json' \
+  test -f "$iso_launch_root/feat-iso-launch/.claude/settings.json" -a -z "$(ls "$iso_launch_root/feat-iso-launch")"
+launch_reset
+hidden_out=$(clwt pr 1001 2>&1) && hidden_rc=0 || hidden_rc=$?
+check 'review launch refuses a launch folder holding only a hidden entry' test "$hidden_rc" -ne 0
+check_contains 'that refusal names the non-empty launch folder' 'launch folder is not empty' "$hidden_out"
+check 'a launch folder holding only a hidden entry started no claude' test -z "$(launched pwd)"
+rm -rf "$iso_launch_root/feat-iso-launch/.claude"
+check 'fixture: the launch folder is empty again' test -z "$(ls -A "$iso_launch_root/feat-iso-launch")"
+
+# An unlistable launch folder (searchable but not readable) must not pass as empty.
+chmod 100 "$iso_launch_root/feat-iso-launch"
+check 'fixture: the launch folder cannot be listed' test ! -r "$iso_launch_root/feat-iso-launch"
+launch_reset
+unlist_out=$(clwt pr 1001 2>&1) && unlist_rc=0 || unlist_rc=$?
+chmod 755 "$iso_launch_root/feat-iso-launch"
+check 'review launch refuses an unlistable launch folder' test "$unlist_rc" -ne 0
+check_contains 'that refusal says the folder cannot be listed' 'cannot list launch folder' "$unlist_out"
+check 'an unlistable launch folder started no claude' test -z "$(launched pwd)"
+
+# The parent <managed root>/.clwt-launch is on claude's upward walk too.
+printf 'planted\n' >"$iso_launch_root/CLAUDE.md"
+check 'fixture: the launch directory holds a stray CLAUDE.md file and the launch folder is empty' \
+  test -f "$iso_launch_root/CLAUDE.md" -a -z "$(ls -A "$iso_launch_root/feat-iso-launch")"
+launch_reset
+parent_file_out=$(clwt pr 1001 2>&1) && parent_file_rc=0 || parent_file_rc=$?
+check 'review launch refuses a non-directory entry in the launch directory' test "$parent_file_rc" -ne 0
+check_contains 'that refusal names the non-directory entry' 'non-directory entry in the launch directory' "$parent_file_out"
+check 'a stray file in the launch directory started no claude' test -z "$(launched pwd)"
+rm -f "$iso_launch_root/CLAUDE.md"
+
+mkdir -p "$iso_launch_root/.claude"
+check 'fixture: the launch directory holds a .claude directory (a directory, so only the .claude rule can refuse it)' \
+  test -d "$iso_launch_root/.claude" -a ! -L "$iso_launch_root/.claude"
+launch_reset
+parent_claude_out=$(clwt pr 1001 2>&1) && parent_claude_rc=0 || parent_claude_rc=$?
+check 'review launch refuses a .claude entry in the launch directory' test "$parent_claude_rc" -ne 0
+check_contains 'that refusal names the .claude entry' 'a .claude entry in the launch directory' "$parent_claude_out"
+check 'a .claude entry in the launch directory started no claude' test -z "$(launched pwd)"
+rm -rf "$iso_launch_root/.claude"
+check 'fixture: the launch directory holds no CLAUDE.md and no .claude again' \
+  test ! -e "$iso_launch_root/CLAUDE.md" -a ! -e "$iso_launch_root/.claude"
+
 # A passthrough that ends in `--` cannot turn the isolation arguments into
 # prompt text: they come before every passthrough argument.
 launch_reset
