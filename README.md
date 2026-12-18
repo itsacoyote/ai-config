@@ -72,7 +72,7 @@ Skills marked **`/cmd`** are invoked explicitly by you (`/name`); the rest load 
 
 | Skill | |
 |-------|--|
-| `pr-review` `/cmd` | Comprehensive, multi-lens, comment-only review of *someone else's* PR (reviewer lenses for code quality, tests, and security, plus `design-review` for frontend diffs; for a frontend PR it gives you a manual walkthrough while the reviewers run, and you report on it); stops without reviewing when a PR changes `.claude/`, which could ship its own reviewer agent; curate findings, then post as one COMMENT review — never approves, requests changes, merges, or edits. Re-runs (`/cmd <pr-number> [deep\|light]`) auto-detect as follow-ups: skip already-raised findings, report each prior thread's fate (outdated / replied / still-stands); every Nth run or `deep` forces a full deep re-check |
+| `pr-review` `/cmd` | Comprehensive, multi-lens, comment-only review of *someone else's* PR (reviewer lenses for code quality, tests, and security, plus `design-review` for frontend diffs; for a frontend PR it gives you a manual walkthrough while the reviewers run, and you report on it); when started by `clwt pr`, runs in an isolated launch that never loads the PR's own agent config, so PRs that change `.claude/` are reviewed too; curate findings, then post as one COMMENT review — never approves, requests changes, merges, or edits. Re-runs (`/cmd <pr-number> [deep\|light]`) auto-detect as follow-ups: skip already-raised findings, report each prior thread's fate (outdated / replied / still-stands); every Nth run or `deep` forces a full deep re-check |
 | `plan-review` | Staff-engineer design review of the spec + plan *before* implementation (Plan → Implement gate) — approach, decomposition, interfaces, reuse, risk, spec-alignment, sequencing; the pre-build mirror of `validate` |
 | `senior-review` | Code-quality lens — completeness, correctness, coherence, YAGNI, simplification; run by the `reviewer` agent (security is the separate `security-scan` lens) |
 | `design-review` | Frontend/UX/a11y review — component reuse, design-system correctness, architecture, state/data flow, UX, accessibility; conditional (frontend diffs only), used in both `validate` and `pr-review` |
@@ -274,11 +274,20 @@ not with `gh pr diff`, so a pull request over GitHub's diff size limit can be re
 first fetches the PR's base branch, also under `--no-review`, from the remote whose URL is the
 PR's own repository (`origin` when it matches). A missing matching remote, a failed base
 fetch, or a failed merge base or diff is a failed context fetch: review mode exits non-zero,
-and `--no-review` warns and launches with no context file. When the review
-is withheld for any reason and stdin and stderr are both terminals, `clwt pr` waits for Enter
-before launching (Ctrl-D continues, Ctrl-C cancels). `clwt remove`/`clwt prune` delete the
-session folder with the worktree. Details, including the residual AGENTS.md/CLAUDE.md risk, are in the
-[`clwt` skill](claude/skills/clwt/SKILL.md), [ADR 0014](docs/decisions/0014-pr-context-handoff.md), and
+and `--no-review` warns and launches with no context file.
+
+Review mode is an isolated launch: `clwt` starts `claude` in an empty folder,
+`<managed root>/.clwt-launch/<worktree name>`, with `--setting-sources user` and
+`--add-dir <worktree>`, so the PR's own `CLAUDE.md`, `AGENTS.md`, and `.claude/` config do not
+load and a PR that changes `.claude/` is reviewed like any other. The context file also holds
+the base branch's root `CLAUDE.md` and `AGENTS.md` as reference data. Review mode refuses a
+passthrough `--setting-sources*` or `--settings*`, and refuses when the user `settings.json`
+names `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD`. `clwt` deletes and recreates the launch folder
+before every review launch, so close any earlier review session of the same worktree first.
+`clwt remove`/`clwt prune` delete the session folder and the launch folder with the worktree.
+`--no-review` starts a normal session in the worktree. Details are in the
+[`clwt` skill](claude/skills/clwt/SKILL.md), [ADR 0014](docs/decisions/0014-pr-context-handoff.md),
+[ADR 0020](docs/decisions/0020-isolated-pr-review-launch.md), and
 [ADR 0021](docs/decisions/0021-clwt-local-pr-diff.md).
 
 ### Why it's a CLI and not a skill
