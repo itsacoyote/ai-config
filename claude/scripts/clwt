@@ -1041,8 +1041,7 @@ remove_launch_folder() {
 }
 
 # Claude Code writes .claude/.cc-writes into its startup folder, so a reused
-# launch folder is never empty. Deleting and recreating it makes it empty by
-# construction; both steps reuse the containment checks above and die on failure.
+# launch folder is never empty.
 reset_launch_folder() {
   local name=$1
   remove_launch_folder "$name"
@@ -1647,6 +1646,8 @@ finish_pr_context() {
   local worktree
   worktree=$(cd -P "$target" 2>/dev/null && pwd -P) ||
     die "cannot resolve the worktree for pull request #$number: $target"
+  # Not reset_launch_folder alone: ensure_launch_folder checks the launch
+  # directory and the context file's path before anything is deleted.
   ensure_launch_folder "${worktree##*/}"
   # pr-review trusts the header's Launch folder line only when it equals the
   # folder claude starts in.
@@ -1654,12 +1655,14 @@ finish_pr_context() {
     die "launch folder $LAUNCH_FOLDER does not match the context file's ${PR_CONTEXT_LAUNCH_FOLDER:-(none)}"
   reset_launch_folder "${worktree##*/}"
   # The launch folder is claude's working directory, so anything left there
-  # would load as project config; this guards the reset itself.
+  # would load as project config. The reset leaves it empty, so only another
+  # process writing into it between the reset and this check can fail it; no
+  # test reaches that.
   local launch_entries
   launch_entries=$(ls -A -- "$LAUNCH_FOLDER") ||
     die "cannot list launch folder: $LAUNCH_FOLDER"
   [[ -z $launch_entries ]] ||
-    die "launch folder is not empty: $LAUNCH_FOLDER; run 'clwt remove ${worktree##*/}' or delete its contents"
+    die "launch folder is not empty right after the reset: $LAUNCH_FOLDER; another process may be writing to it"
   LAUNCH_CWD=$LAUNCH_FOLDER
   LAUNCH_UNSET_ADDL_DIRS_MD=1
   # First, so a passthrough ending in `--` or in an option awaiting its value

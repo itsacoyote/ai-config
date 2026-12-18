@@ -141,8 +141,8 @@ cat >"$BIN/claude" <<'STUB'
   printf 'argc=%s\n' "$#"
   printf 'args=%s\n' "$*"
   printf 'entries=%s\n' "$(ls -A . | tr '\n' ' ')"
-  # Like Claude Code. Only under .clwt-launch: elsewhere the cwd is a worktree
-  # and this folder would make it look dirty.
+  # Like Claude Code. Only under .clwt-launch, so the worktrees that other
+  # tests inspect stay as their fixtures built them.
   case $PWD in
     */.clwt-launch/*) mkdir -p .claude/.cc-writes ;;
   esac
@@ -6181,15 +6181,26 @@ check_equals 'the planted symlink is gone when claude starts' '' "$(launched ent
 check "resetting the launch folder removes a planted symlink but keeps the outside folder's file" \
   test -f "$TMP/reset-outside/keep.txt"
 
-# The name '..' is not a symlink, so only the containment check before the
-# delete (resolve_launch_folder) stops the reset from deleting outside the
-# launch root; the managed root's worktree must survive.
+# '..' is also refused by rm itself, so this case checks only the message;
+# the ../reset-victim case below is the one only resolve_launch_folder stops.
 reset_dotdot_out=$(launch_fn reset_launch_folder .. 2>&1)
 reset_dotdot_rc=$?
 check_equals 'resetting the launch folder refuses the name ..' 2 "$reset_dotdot_rc"
 check_contains 'the .. reset refusal names the containment check' \
   'launch folder resolved outside the launch root' "$reset_dotdot_out"
 check 'the .. reset deleted nothing outside the launch root' test -d "$iso_wt" -a -d "$iso_launch_root"
+
+# Without resolve_launch_folder, the delete would run `rm -rf -- ./../reset-victim`
+# and remove this folder, so the survival check fails on its own.
+mkdir -p "$MANAGED/reset-victim"
+printf 'keep\n' >"$MANAGED/reset-victim/keep.txt"
+reset_victim_out=$(launch_fn reset_launch_folder ../reset-victim 2>&1)
+reset_victim_rc=$?
+check_equals 'resetting the launch folder refuses a name that climbs out of the launch root' 2 "$reset_victim_rc"
+check_contains 'that refusal names the containment check' \
+  'launch folder resolved outside the launch root' "$reset_victim_out"
+check 'a reset that climbs out of the launch root deleted nothing there' test -f "$MANAGED/reset-victim/keep.txt"
+rm -rf "$MANAGED/reset-victim"
 
 # A launch folder that cannot be deleted stops the launch. A read-only parent
 # makes the delete fail; restore the mode at once.
