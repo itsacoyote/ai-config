@@ -126,8 +126,7 @@ replace the parts of Prepare and Cleanup that they name.
   the same call:
 
   ```bash
-  ( cd "<Worktree>" || { echo 'cd failed' > "<state>/dev-server.log"; exit 1; }; s=$(git status --porcelain) || { echo 'git status failed' > "<state>/dev-server.log"; exit 1; }; [ -z "$s" ] || { echo 'worktree not clean' > "<state>/dev-server.log"; exit 1; }; exec perl -e 'setpgrp(0,0); exec @ARGV or die "exec failed: $!
-"' -- <command> > "<state>/dev-server.log" 2>&1 ) & echo $!
+  ( cd "<Worktree>" || { echo 'cd failed' > "<state>/dev-server.log"; exit 1; }; s=$(git status --porcelain) || { echo 'git status failed' > "<state>/dev-server.log"; exit 1; }; [ -z "$s" ] || { echo 'worktree not clean' > "<state>/dev-server.log"; exit 1; }; exec perl -e 'setpgrp(0,0); exec @ARGV or die "exec failed: $!\n"' -- <command> > "<state>/dev-server.log" 2>&1 ) & echo $!
   ```
 
   This command is the allowed exception to the global rule "no `cd <path> && git`". The `cd` and
