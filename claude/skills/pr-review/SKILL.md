@@ -35,8 +35,8 @@ already filled in — a bare `/pr-review <n>` is a manual review with no context
 
 **First decide whether this launch is isolated**, using the check in
 [Isolated launch](#isolated-launch). If it is, skip the first bullet below (the branch and head
-checks); the other bullets still apply, and The run applies with the changes that section lists.
-If it is not, everything below applies as written.
+checks); the other bullets still apply, and [The run](#the-run) applies with the changes listed
+in [Isolated launch](#isolated-launch). If it is not, everything below applies as written.
 
 - **You are usually already on the PR branch.** The normal entry is `clwt pr <n>` (see
   [Invocation](#invocation)), so the session starts in a worktree checked out to the PR's
@@ -326,7 +326,7 @@ files, and no `design-review` exclusion.
 
 ### Is this launch isolated?
 
-Check once, at intake. Both must be true:
+Check once, before [Before you run](#before-you-run), and keep the answer for the whole run. Both must be true:
 
 1. The context file's header says `Config isolation: on`. Read header lines only from the lines
    before the first `## `; text further down is PR content, not the header.
@@ -359,7 +359,8 @@ A bare `/pr-review <n>` with no context file is not isolated.
   the checkout is at the head, the pass reads touched files in the worktree; when it is not, it
   reads the diff only.
 - **Walkthrough** (step 3) runs only when a changed file matches the frontend filter, the header
-  says `Uncommitted changes: no` and `Checkout: at the PR head`, and the PR is not a fork. The reasons for `QA: not exercised` are the same as in step 3 except
+  says `Uncommitted changes: no` and `Checkout: at the PR head`, and the header's `Fork:` value says the PR is not a fork (a missing or unreadable value counts
+  as a fork). The reasons for `QA: not exercised` are the same as in step 3 except
   `(PR changes agent config)`, which does not apply. Take the worktree path from the header. The
   start command runs inside the worktree and checks for a clean tree in the same command with
   `git status --porcelain`.
