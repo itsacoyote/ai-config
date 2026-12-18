@@ -1206,6 +1206,8 @@ conventions_link_path() {
     [[ $rest == */* ]] || break
     rest=${rest#*/}
   done
+  # A target that resolves to the root (`.`, `x/..`) names no file.
+  [[ -n $CONV_PATH ]] || return 1
 }
 
 # Appends a labelled fenced block (with an optional marker after it) to CONV_OUT.
@@ -1307,20 +1309,13 @@ read_base_conventions() {
 # — that signals tampering, not a transient failure, and stays fatal even
 # under --no-review. Only a gh or git failure returns a status here, via
 # abort_pr_context, for the caller to report and for --no-review to skip.
-#
-# PR_CONTEXT_BASE_REMOTE, _BASE_OID, and _MERGE_BASE are set during a run.
-PR_CONTEXT_BASE_REMOTE=''
-PR_CONTEXT_BASE_OID=''
-PR_CONTEXT_MERGE_BASE=''
 PR_CONTEXT_LAUNCH_FOLDER=''
 write_pr_context() {
   local number=$1 pr_url=$2 expected_oid=$3 name=$4 head_ref=$5 cross=$6
   local no_review=$7 worktree_arg=$8
   local folder pr_host pr_owner pr_repo tmp meta
 
-  PR_CONTEXT_BASE_REMOTE=''
-  PR_CONTEXT_BASE_OID=''
-  PR_CONTEXT_MERGE_BASE=''
+  local PR_CONTEXT_BASE_REMOTE='' PR_CONTEXT_BASE_OID='' PR_CONTEXT_MERGE_BASE=''
   PR_CONTEXT_LAUNCH_FOLDER=''
   ensure_session_folder "$name"
   folder=$SESSION_FOLDER

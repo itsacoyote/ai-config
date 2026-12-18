@@ -730,14 +730,12 @@ pr_meta_with_file() {
   write_pr_meta "$1" "$2" "$3" "$oid"
 }
 
-# pr_meta_from_main <number> <head-ref> [<old-path> <new-path> <content>] —
-# like pr_meta, but the pull request head is parented on origin/main's
-# CURRENT (possibly already-advanced) tip (see push_pr_head_from_main), for
-# fixtures that must inherit whatever advance_origin_main_with_file already
-# put there. Same-repo, non-fork only — every caller needs.
+# pr_meta_from_main <number> <head-ref> — like pr_meta, but the pull request
+# head is parented on origin/main's CURRENT (possibly already-advanced) tip
+# (see push_pr_head_from_main). Same-repo, non-fork only.
 pr_meta_from_main() {
   local oid
-  oid=$(push_pr_head_from_main "$2" "${3:-}" "${4:-}" "${5:-}") || return 1
+  oid=$(push_pr_head_from_main "$2") || return 1
   write_pr_meta "$1" "$2" false "$oid"
 }
 
@@ -980,10 +978,8 @@ _fixture_move_path() {
 }
 
 # commit_moving_path <parent-sha> <old-path> <new-path> <content> — like
-# commit_adding_path, but also removes <old-path> from <parent-sha>'s tree.
-# Git sees this as a plain delete + add, not a rename (matching clwt's own
-# --no-renames diff) — exactly what the "renamed-away .claude file" fixture
-# needs: the OLD path must still show up on its own line.
+# commit_adding_path, but also removes <old-path> from <parent-sha>'s tree, as a
+# plain delete + add.
 commit_moving_path() {
   local parent=$1 old=$2 new=$3 content=$4
   with_fixture_tree "$parent" "move $old to $new" _fixture_move_path "$old" "$new" "$content"
@@ -1005,7 +1001,7 @@ push_pr_head_with_file() {
 # advance_origin_main_with_file <path> [<content>] — genuinely advances
 # $REMOTE's own main branch (not a PR head) to add <path>, then fetches that
 # advance into $PRIMARY so its origin/main tracking ref sees it. For the
-# "base already has .claude" fixture. Prints the new main tip.
+# "base already has .claude" fixture.
 advance_origin_main_with_file() {
   local path=$1 content=${2:-$path} base sha
   ensure_scratch_push
@@ -1014,34 +1010,24 @@ advance_origin_main_with_file() {
   sha=$(commit_adding_path "$base" "$path" "$content")
   git -C "$SCRATCH_PUSH" push -q origin "$sha:refs/heads/main"
   git -C "$PRIMARY" fetch -q origin main
-  printf '%s\n' "$sha"
 }
 
-# push_pr_head_from_main <branch> [<old-path> <new-path> <content>] — like
-# push_pr_head, but parented on origin/main's CURRENT tip (after
-# advance_origin_main_with_file) instead of $SCRATCH_PUSH's stale clone-time
-# HEAD. With no path arguments, the PR commit adds an unrelated marker file
-# (a real, non-empty diff that stays clear of .claude) — for the "base
-# already has .claude, untouched" fixture. With all three, it MOVES
-# <old-path> to <new-path> relative to that tip — for the "renamed-away
-# .claude file" fixture, built on top of whatever advance_origin_main_with_file
-# already put there.
+# push_pr_head_from_main <branch> — like push_pr_head, but parented on
+# origin/main's CURRENT tip (after advance_origin_main_with_file) instead of
+# $SCRATCH_PUSH's stale clone-time HEAD. The PR commit adds an unrelated
+# marker file (a real, non-empty diff that stays clear of .claude).
 push_pr_head_from_main() {
-  local branch=$1 old=${2:-} new=${3:-} content=${4:-} base sha
+  local branch=$1 base sha
   ensure_scratch_push
   git -C "$SCRATCH_PUSH" fetch -q origin main
   base=$(git -C "$SCRATCH_PUSH" rev-parse origin/main)
-  if [ -n "$old" ]; then
-    sha=$(commit_moving_path "$base" "$old" "$new" "$content")
-  else
-    sha=$(commit_adding_path "$base" "pr-notes-$(printf '%s' "$branch" | tr '/' '-').txt" \
-      "unrelated change for $branch")
-  fi
+  sha=$(commit_adding_path "$base" "pr-notes-$(printf '%s' "$branch" | tr '/' '-').txt" \
+    "unrelated change for $branch")
   push_and_print "$branch" "$sha"
 }
 
 # push_pr_head_from_main_adding <branch> <path> [<content>] — like
-# push_pr_head_from_main with no path arguments, but adds <path> (content
+# push_pr_head_from_main, but adds <path> (content
 # defaults to <path> itself) instead of the generic unrelated marker file.
 # Parented on origin/main's CURRENT tip, unlike push_pr_head_with_file, which
 # builds on $SCRATCH_PUSH's stale clone-time HEAD.
@@ -1057,9 +1043,7 @@ push_pr_head_from_main_adding() {
 # push_pr_head_from_sha <branch> <parent-sha> — like push_pr_head_from_main,
 # but parented on an EXPLICIT commit rather than origin/main's current tip:
 # for base_pr, whose pull request branched BEFORE the base advanced further.
-# The PR commit itself only adds an unrelated marker
-# file; whatever <parent-sha> already carries under .claude reaches the
-# resulting head untouched.
+# The PR commit itself only adds an unrelated marker file.
 push_pr_head_from_sha() {
   local branch=$1 parent=$2 sha
   ensure_scratch_push
@@ -4001,7 +3985,7 @@ check_contains "pr shows git's error text when the merge base fails" \
   'fatal: simulated git failure' "$mergebase_fail_out"
 rm -f "$FAILGIT/git"
 
-advance_origin_main_with_file '.claude/agents/existing.md' 'pre-existing subagent' >/dev/null
+advance_origin_main_with_file '.claude/agents/existing.md' 'pre-existing subagent'
 
 pr_meta_from_main 960 feat/claude-base-already
 launch_reset
@@ -5877,8 +5861,9 @@ git -C "$PRIMARY" branch -D feat/dg-clean-kill >/dev/null 2>&1
 
 section 'pr launch folder'
 
-# No launch path calls ensure_launch_folder yet, so the tests run the real
-# script with its final `main "$@"` line replaced by "run the named function".
+# The tests call the launch-folder helpers directly, to test each one alone:
+# the real script runs with its final `main "$@"` line replaced by "run the
+# named function".
 # The assertion on the last line keeps this from silently testing nothing if
 # the script's entry point changes.
 launch_harness=$TMP/clwt-launch-harness
@@ -5991,8 +5976,8 @@ rm -f "$launch_root/feat-lf-rm-link"
 clwt remove feat/lf-rm-link >/dev/null 2>&1
 
 # --- failed-checkout cleanup (abandon_worktree) ------------------------------
-# Runs abandon_worktree directly: a failed-checkout run cannot reach it with a
-# launch folder until the launch path creates one (the next task's call site).
+# Runs abandon_worktree directly: the launch folder is created only after a
+# successful checkout, so a failed-checkout run never reaches it with one.
 launch_reset
 clwt new feat/lf-abandon >/dev/null 2>&1
 launch_fn ensure_launch_folder feat-lf-abandon >/dev/null 2>&1
@@ -6214,6 +6199,20 @@ check_contains 'that refusal says the launch folder cannot be removed' 'cannot r
 check 'a launch folder that cannot be deleted starts no claude' test -z "$(launched pwd)"
 check 'fixture: the launch directory is writable again' test -w "$iso_launch_root"
 rm -rf "$TMP/reset-outside"
+
+# A new worktree has no launch folder yet, so with a read-only launch
+# directory mkdir fails before any delete; restore the mode at once.
+pr_meta 1060 feat/iso-nomkdir false
+chmod 555 "$iso_launch_root"
+check 'fixture: the launch directory is read-only and has no folder for the new worktree' \
+  test ! -w "$iso_launch_root" -a ! -e "$iso_launch_root/feat-iso-nomkdir"
+launch_reset
+nomk_out=$(clwt pr 1060 2>&1) && nomk_rc=0 || nomk_rc=$?
+chmod 755 "$iso_launch_root"
+check 'a launch folder that cannot be created stops the launch' test "$nomk_rc" -ne 0
+check_contains 'that refusal says the launch folder cannot be created' 'cannot create launch folder' "$nomk_out"
+check 'a launch folder that cannot be created starts no claude' test -z "$(launched pwd)"
+check 'fixture: the launch directory is writable again after the mkdir test' test -w "$iso_launch_root"
 
 # An unlistable launch folder (searchable but not readable) cannot be deleted
 # or passed as empty either.
@@ -6727,6 +6726,21 @@ check_contains 'conventions section notes a symlink whose target is outside the 
   '(not followed: CLAUDE.md is a symbolic link to ../AGENTS.md, which is outside the repository tree)' "$pc_out_body"
 check_equals 'the outside-tree link target text appears once, from AGENTS.md itself' \
   '1' "$(printf '%s\n' "$pc_out_body" | grep -c 'outside agent rules')"
+
+# --- a symlink target that resolves to the repository root --------------------
+pc_b8=$(pc_base release/pc-root CLAUDE.md 'symlink:.' AGENTS.md 'symlink:docs/..' docs/keep.md 'kept')
+pc_pr 1216 feat/pc-root release/pc-root "$pc_b8"
+repo_default_branch owner/project release/pc-root
+check_equals 'fixture: CLAUDE.md links to . and AGENTS.md links to docs/..' \
+  '120000|.|120000|docs/..' \
+  "$(pc_blob_mode "$pc_b8" CLAUDE.md)|$(pc_blob_text "$pc_b8" CLAUDE.md)|$(pc_blob_mode "$pc_b8" AGENTS.md)|$(pc_blob_text "$pc_b8" AGENTS.md)"
+pc_launch 1216
+check 'a base link to the repository root still starts claude' test -n "$(launched pwd)"
+pc_root_body=$(pc_scan "$(pr_context_path feat-pc-root)" body)
+check_contains 'a symlink to . is noted, not followed' \
+  '(not followed: CLAUDE.md is a symbolic link to ., which is outside the repository tree)' "$pc_root_body"
+check_contains 'a symlink to docs/.. is noted, not followed' \
+  '(not followed: AGENTS.md is a symbolic link to docs/.., which is outside the repository tree)' "$pc_root_body"
 
 pc_b7=$(pc_base release/pc-abs CLAUDE.md 'absolute claude rules' AGENTS.md 'symlink:/CLAUDE.md')
 pc_pr 1206 feat/pc-abs release/pc-abs "$pc_b7"
