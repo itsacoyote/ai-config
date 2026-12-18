@@ -1040,6 +1040,15 @@ remove_launch_folder() {
   ) || die "cannot remove launch folder: $LAUNCH_FOLDER"
 }
 
+# Claude Code writes .claude/.cc-writes into its startup folder, so a reused
+# launch folder is never empty. Deleting and recreating it makes it empty by
+# construction; both steps reuse the containment checks above and die on failure.
+reset_launch_folder() {
+  local name=$1
+  remove_launch_folder "$name"
+  ensure_launch_folder "$name"
+}
+
 valid_host() {
   local LC_ALL=C host=$1
   case $host in
@@ -1643,8 +1652,9 @@ finish_pr_context() {
   # folder claude starts in.
   [[ $LAUNCH_FOLDER == "$PR_CONTEXT_LAUNCH_FOLDER" ]] ||
     die "launch folder $LAUNCH_FOLDER does not match the context file's ${PR_CONTEXT_LAUNCH_FOLDER:-(none)}"
-  # The launch folder is claude's working directory, so anything a past
-  # session wrote there (a CLAUDE.md, a .claude/) would load as project config.
+  reset_launch_folder "${worktree##*/}"
+  # The launch folder is claude's working directory, so anything left there
+  # would load as project config; this guards the reset itself.
   local launch_entries
   launch_entries=$(ls -A -- "$LAUNCH_FOLDER") ||
     die "cannot list launch folder: $LAUNCH_FOLDER"

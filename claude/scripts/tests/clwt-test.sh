@@ -140,6 +140,12 @@ cat >"$BIN/claude" <<'STUB'
   printf 'ADDL_DIRS_CLAUDE_MD=%s\n' "${CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD+set}"
   printf 'argc=%s\n' "$#"
   printf 'args=%s\n' "$*"
+  printf 'entries=%s\n' "$(ls -A . | tr '\n' ' ')"
+  # Like Claude Code. Only under .clwt-launch: elsewhere the cwd is a worktree
+  # and this folder would make it look dirty.
+  case $PWD in
+    */.clwt-launch/*) mkdir -p .claude/.cc-writes ;;
+  esac
   # One line per argument, not just the joined "args=" line: asserting a
   # single exact argument (one that might itself contain a space) needs this
   # instead of re-splitting the joined form.
@@ -6018,8 +6024,8 @@ iso_wt=$MANAGED/feat-iso-launch
 iso_dir=$(pr_session_dir feat-iso-launch)
 iso_ctx=$(pr_context_path feat-iso-launch)
 check 'fixture: the review launch reached claude' test -n "$(launched pwd)"
-check 'fixture: the worktree exists and the launch folder is a different, empty folder' \
-  test -d "$iso_wt" -a -d "$iso_launch_root/feat-iso-launch" -a -z "$(ls -A "$iso_launch_root/feat-iso-launch")"
+check 'fixture: the worktree exists, the launch folder is a different folder, and it was empty when claude started' \
+  test -d "$iso_wt" -a -d "$iso_launch_root/feat-iso-launch" -a -z "$(launched entries)"
 check_equals 'review launch starts claude in the launch folder, not the worktree' \
   "$iso_launch_root/feat-iso-launch" "$(launched pwd)"
 check_equals 'review launch passes --setting-sources user and --add-dir for the worktree before the prompt fence' \
@@ -6137,45 +6143,82 @@ check_contains 'that refusal names the cause' '--setting-sources' "$reuse_refuse
 check_not_contains 'that refusal comes before the worktree is refreshed' 'updating pull request #1001' "$reuse_refuse_out"
 check 'that refusal started no claude' test -z "$(launched pwd)"
 
-# A file left in the launch folder would load as project config, so a
-# non-empty launch folder stops the review launch.
-printf 'planted\n' >"$iso_launch_root/feat-iso-launch/CLAUDE.md"
-check 'fixture: the launch folder for pull request 1001 now holds a planted CLAUDE.md' \
-  test -f "$iso_launch_root/feat-iso-launch/CLAUDE.md"
-launch_reset
-nonempty_out=$(clwt pr 1001 2>&1) && nonempty_rc=0 || nonempty_rc=$?
-check 'review launch refuses a non-empty launch folder' test "$nonempty_rc" -ne 0
-check_contains 'that refusal names the non-empty launch folder' 'launch folder is not empty' "$nonempty_out"
-check 'a non-empty launch folder started no claude' test -z "$(launched pwd)"
-rm -f "$iso_launch_root/feat-iso-launch/CLAUDE.md"
+# Claude Code leaves .claude/.cc-writes in its startup folder; the stub does the same.
+check 'the stub claude wrote .claude/.cc-writes into the launch folder, like Claude Code' \
+  test -d "$iso_launch_root/feat-iso-launch/.claude/.cc-writes"
 
-# Only a hidden entry: a plain `ls` would list nothing and pass the folder.
+# Anything left in the launch folder would load as project config, so every
+# review launch deletes and recreates it. Each case plants a leftover, launches
+# again, and expects claude to start in an empty folder.
+launch_reset
+clwt pr 1001 >/dev/null 2>&1 || true
+check 'a second review launch of the same worktree starts claude after the first left .claude/.cc-writes' \
+  test -n "$(launched pwd)"
+check_equals 'the launch folder is empty when claude starts on the reuse path' '' "$(launched entries)"
+
+printf 'planted\n' >"$iso_launch_root/feat-iso-launch/CLAUDE.md"
 mkdir -p "$iso_launch_root/feat-iso-launch/.claude"
 printf '{}\n' >"$iso_launch_root/feat-iso-launch/.claude/settings.json"
-check 'fixture: the launch folder holds only a hidden .claude/settings.json' \
-  test -f "$iso_launch_root/feat-iso-launch/.claude/settings.json" -a -z "$(ls "$iso_launch_root/feat-iso-launch")"
+check 'fixture: the launch folder holds a CLAUDE.md and a hidden .claude/settings.json' \
+  test -f "$iso_launch_root/feat-iso-launch/CLAUDE.md" -a -f "$iso_launch_root/feat-iso-launch/.claude/settings.json"
 launch_reset
-hidden_out=$(clwt pr 1001 2>&1) && hidden_rc=0 || hidden_rc=$?
-check 'review launch refuses a launch folder holding only a hidden entry' test "$hidden_rc" -ne 0
-check_contains 'that refusal names the non-empty launch folder' 'launch folder is not empty' "$hidden_out"
-check 'a launch folder holding only a hidden entry started no claude' test -z "$(launched pwd)"
-rm -rf "$iso_launch_root/feat-iso-launch/.claude"
-check 'fixture: the launch folder is empty again' test -z "$(ls -A "$iso_launch_root/feat-iso-launch")"
+clwt pr 1001 >/dev/null 2>&1 || true
+check 'review launch starts claude after resetting a launch folder holding planted config' \
+  test -n "$(launched pwd)"
+check_equals 'the planted CLAUDE.md and .claude are gone when claude starts' '' "$(launched entries)"
 
-# An unlistable launch folder (searchable but not readable) must not pass as empty.
+# A symlink inside the launch folder is removed as a link; its target stays.
+mkdir -p "$TMP/reset-outside"
+printf 'keep\n' >"$TMP/reset-outside/keep.txt"
+ln -s "$TMP/reset-outside" "$iso_launch_root/feat-iso-launch/outside-link"
+check 'fixture: the launch folder holds a symlink to an outside folder with a file' \
+  test -L "$iso_launch_root/feat-iso-launch/outside-link" -a -f "$TMP/reset-outside/keep.txt"
+launch_reset
+clwt pr 1001 >/dev/null 2>&1 || true
+check 'review launch starts claude after resetting a launch folder holding a symlink' \
+  test -n "$(launched pwd)"
+check_equals 'the planted symlink is gone when claude starts' '' "$(launched entries)"
+check "resetting the launch folder removes a planted symlink but keeps the outside folder's file" \
+  test -f "$TMP/reset-outside/keep.txt"
+
+# The name '..' is not a symlink, so only the containment check before the
+# delete (resolve_launch_folder) stops the reset from deleting outside the
+# launch root; the managed root's worktree must survive.
+reset_dotdot_out=$(launch_fn reset_launch_folder .. 2>&1)
+reset_dotdot_rc=$?
+check_equals 'resetting the launch folder refuses the name ..' 2 "$reset_dotdot_rc"
+check_contains 'the .. reset refusal names the containment check' \
+  'launch folder resolved outside the launch root' "$reset_dotdot_out"
+check 'the .. reset deleted nothing outside the launch root' test -d "$iso_wt" -a -d "$iso_launch_root"
+
+# A launch folder that cannot be deleted stops the launch. A read-only parent
+# makes the delete fail; restore the mode at once.
+chmod 555 "$iso_launch_root"
+check 'fixture: the launch directory is read-only' test ! -w "$iso_launch_root"
+launch_reset
+nodel_out=$(clwt pr 1001 2>&1) && nodel_rc=0 || nodel_rc=$?
+chmod 755 "$iso_launch_root"
+check 'a launch folder that cannot be deleted stops the launch' test "$nodel_rc" -ne 0
+check_contains 'that refusal says the launch folder cannot be removed' 'cannot remove launch folder' "$nodel_out"
+check 'a launch folder that cannot be deleted starts no claude' test -z "$(launched pwd)"
+check 'fixture: the launch directory is writable again' test -w "$iso_launch_root"
+rm -rf "$TMP/reset-outside"
+
+# An unlistable launch folder (searchable but not readable) cannot be deleted
+# or passed as empty either.
 chmod 100 "$iso_launch_root/feat-iso-launch"
 check 'fixture: the launch folder cannot be listed' test ! -r "$iso_launch_root/feat-iso-launch"
 launch_reset
 unlist_out=$(clwt pr 1001 2>&1) && unlist_rc=0 || unlist_rc=$?
 chmod 755 "$iso_launch_root/feat-iso-launch"
 check 'review launch refuses an unlistable launch folder' test "$unlist_rc" -ne 0
-check_contains 'that refusal says the folder cannot be listed' 'cannot list launch folder' "$unlist_out"
+check_contains 'that refusal says the launch folder cannot be removed' 'cannot remove launch folder' "$unlist_out"
 check 'an unlistable launch folder started no claude' test -z "$(launched pwd)"
 
 # The parent <managed root>/.clwt-launch is on claude's upward walk too.
 printf 'planted\n' >"$iso_launch_root/CLAUDE.md"
-check 'fixture: the launch directory holds a stray CLAUDE.md file and the launch folder is empty' \
-  test -f "$iso_launch_root/CLAUDE.md" -a -z "$(ls -A "$iso_launch_root/feat-iso-launch")"
+check 'fixture: the launch directory holds a stray CLAUDE.md file' \
+  test -f "$iso_launch_root/CLAUDE.md"
 launch_reset
 parent_file_out=$(clwt pr 1001 2>&1) && parent_file_rc=0 || parent_file_rc=$?
 check 'review launch refuses a non-directory entry in the launch directory' test "$parent_file_rc" -ne 0
