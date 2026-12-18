@@ -718,7 +718,7 @@ pr_meta() {
 # pr_meta_with_file <number> <head-ref> <is-cross-repository> <path>
 # [<content>] — like pr_meta, but the pull request head actually changes
 # <path> relative to the shared base tree (see push_pr_head_with_file). For
-# the .claude shadowing guard fixtures.
+# the '.claude changes' fixtures.
 pr_meta_with_file() {
   local oid
   oid=$(push_pr_head_with_file "$2" "$4" "${5:-$4}") || return 1
@@ -733,16 +733,6 @@ pr_meta_with_file() {
 pr_meta_from_main() {
   local oid
   oid=$(push_pr_head_from_main "$2" "${3:-}" "${4:-}" "${5:-}") || return 1
-  write_pr_meta "$1" "$2" false "$oid"
-}
-
-# pr_meta_from_sha <number> <head-ref> <parent-sha> — like pr_meta, but the
-# pull request head is parented on an EXPLICIT, already-superseded commit
-# rather than origin/main's current tip (see push_pr_head_from_sha), for a
-# fixture that must have branched BEFORE the base advanced further.
-pr_meta_from_sha() {
-  local oid
-  oid=$(push_pr_head_from_sha "$2" "$3") || return 1
   write_pr_meta "$1" "$2" false "$oid"
 }
 
@@ -850,7 +840,7 @@ pr_context_base_invalid() { : >"$CLWT_GH_PRS/$1.context-base-invalid"; }
 # pr_context_base_missing <number> — the combined view call reports a
 # validly-formatted base branch name that has no refs/remotes/origin/<name>
 # in the worktree at all (unlike context-base-invalid, which fails format
-# validation before the .claude shadowing guard ever runs).
+# validation).
 pr_context_base_missing() { : >"$CLWT_GH_PRS/$1.context-base-missing"; }
 # pr_context_path <worktree-name> — pr-context.md's path for a managed
 # worktree's directory name (branch with / as -), matching where clwt writes
@@ -998,8 +988,8 @@ commit_moving_path() {
 # the new commit also adds/replaces <path> (content defaults to <path> itself;
 # see commit_adding_path for the `symlink:` form) in the SAME shared base tree
 # every other push_pr_head fixture builds on, so a merge-base diff against
-# origin/main has a real change under that path to see. For the .claude
-# shadowing guard fixtures.
+# origin/main has a real change under that path to see. For the '.claude
+# changes' fixtures.
 push_pr_head_with_file() {
   local branch=$1 path=$2 content=${3:-$path} sha
   ensure_scratch_push
@@ -1009,13 +999,8 @@ push_pr_head_with_file() {
 
 # advance_origin_main_with_file <path> [<content>] — genuinely advances
 # $REMOTE's own main branch (not a PR head) to add <path>, then fetches that
-# advance into $PRIMARY so its origin/main tracking ref — what the .claude
-# shadowing guard's merge-base (and its base-divergence check) are computed
-# against — sees it. For the "base already has .claude" fixture, which must
-# prove the guard looks at what the PULL REQUEST itself changed, not merely
-# what the tree currently contains. Prints the new main tip, for a caller
-# that needs to branch a PR off this exact point before a LATER advance
-# moves main past it (the stale-restore fixture).
+# advance into $PRIMARY so its origin/main tracking ref sees it. For the
+# "base already has .claude" fixture. Prints the new main tip.
 advance_origin_main_with_file() {
   local path=$1 content=${2:-$path} base sha
   ensure_scratch_push
@@ -1053,13 +1038,8 @@ push_pr_head_from_main() {
 # push_pr_head_from_main_adding <branch> <path> [<content>] — like
 # push_pr_head_from_main with no path arguments, but adds <path> (content
 # defaults to <path> itself) instead of the generic unrelated marker file.
-# Parented on origin/main's CURRENT tip, so a fixture built from this never
-# ALSO trips shadow_base_diverged on its own merely by existing: unlike
-# push_pr_head_with_file, which builds on $SCRATCH_PUSH's stale clone-time
-# HEAD and so inherits whatever .claude content the base has since
-# accumulated as a one-sided (absent-on-head) tree. For fixtures that must
-# isolate the per-path merge-base scan from that separate base-divergence
-# check.
+# Parented on origin/main's CURRENT tip, unlike push_pr_head_with_file, which
+# builds on $SCRATCH_PUSH's stale clone-time HEAD.
 push_pr_head_from_main_adding() {
   local branch=$1 path=$2 content=${3:-$path} base sha
   ensure_scratch_push
@@ -1633,9 +1613,6 @@ launched() { sed -n "s/^$1=//p" "$CLWT_TEST_LOG" | tail -1; }
 # assert that a multi-word element (the review prompt) survived as ONE argv
 # entry rather than several, and to check its position among trailing args.
 launched_arg_list() { sed -n 's/^arg=//p' "$CLWT_TEST_LOG"; }
-# What a review launch passes when the startup prompt is withheld: the session
-# name and the isolation arguments, and no prompt. <number> <worktree-name>.
-isolated_args_no_prompt() { printf -- '--name PR-%s --setting-sources user --add-dir %s' "$1" "$MANAGED/$2"; }
 # Where a review launch starts claude for <worktree-name>.
 review_launch_dir() { printf '%s\n' "$MANAGED/.clwt-launch/$1"; }
 
@@ -3524,7 +3501,7 @@ check_equals 'pr keeps the review prompt positional after a variadic --add-dir p
 # gh's real shape for a bot-authored PR's `.author.login` is `app/<name>`
 # (e.g. `app/dependabot`), not a bare login —
 # https://github.com/cli/cli/pull/14543 — and the review prompt must still
-# fire for one. Run here, before the shadowing-guard section below
+# fire for one. Run here, before the '.claude changes' section below
 # permanently corrupts origin/main's top-level tree for the rest of the file.
 pr_meta 907 feat/review-prompt-bot-author false
 pr_context_author_app 907
@@ -3537,17 +3514,10 @@ check_equals 'pr sends the review prompt for a bot-authored PR (app/<name> autho
 
 section 'pr base fetch'
 
-# Never use main as a base here: the shadowing section after this one
+# Never use main as a base here: the '.claude changes' section after this one
 # force-pushes it. Each fixture gets its own release/* base on $REMOTE only, and
 # asserts its shape first because some helpers above fetch into $PRIMARY
 # themselves and would create the very ref under test.
-
-# assert_review_skipped <number> <condition> — no prompt was sent and the session
-# still launched.
-assert_review_skipped() {
-  check_equals "pr sends no review prompt $2" "$(isolated_args_no_prompt "$1" "$3")" "$(launched args)"
-  check "pr still launches $2" test -n "$(launched pwd)"
-}
 
 review_prompt_for() { printf -- '--\n/pr-review %s %s' "$1" "$(pr_context_path "$2")"; }
 
@@ -3677,20 +3647,19 @@ check_equals 'pr --no-review fetches the base branch' \
 check_not_contains 'pr --no-review does not warn about a base fetch' 'could not fetch' "$bf_nr_out"
 check 'pr --no-review still launches' test -n "$(launched pwd)"
 
-# the guard still runs after a successful fetch. The base is absent
-# locally, so a reason about .claude (not about a missing ref) shows the fetch
-# happened first.
+# A PR that adds .claude/agents/reviewer.md still gets the prompt after a
+# successful fetch. The base is absent locally, so the fetch must have run.
 bf_cl=$(release_base release/claude-pr)
-bf_cl_head=$(commit_adding_path "$bf_cl" '.claude/agents/reviewer.md' 'malicious subagent')
+bf_cl_head=$(commit_adding_path "$bf_cl" '.claude/agents/reviewer.md' 'shipped subagent')
 push_and_print feat/bf-claude "$bf_cl_head" >/dev/null
 write_pr_meta 1007 feat/bf-claude false "$bf_cl_head"
 pr_base 1007 release/claude-pr
 check_equals 'fixture: the claude-pr base is absent locally' '' "$(local_base_oid release/claude-pr)"
 launch_reset
-bf_cl_out=$(clwt pr 1007 2>&1)
-check_contains 'pr still skips the review when the PR itself changes .claude' \
-  'touches a path under .claude' "$bf_cl_out"
-assert_review_skipped 1007 "when the PR itself changes .claude" feat-bf-claude
+clwt pr 1007 >/dev/null 2>&1
+check_equals 'review launch sends the prompt when the PR adds .claude/agents/reviewer.md and the base was fetched' \
+  "$(review_prompt_for 1007 feat-bf-claude)" "$(launched_arg_list | tail -2)"
+check 'fixture: the base fetch ran' test -n "$(local_base_oid release/claude-pr)"
 
 # The fetch succeeds and only the resolve step's rev-parse fails. The stub
 # matches that exact argument, so the call must keep its form.
@@ -3970,24 +3939,9 @@ PATH="$COUNTGIT:$PATH" clwt_in "$PRIMARY" pr 4002 --no-review >/dev/null 2>&1
 check_equals 'pr --no-review fetches the base branch once per run' 1 "$(base_fetch_count release/of-noreview)"
 check 'fixture: the counted --no-review run wrote the context file' test -f "$(pr_context_path feat-of-noreview)"
 
-# The guard's name-only diff decides whether a pull request changes .claude.
-# The content diff in write_pr_context must still succeed, so only the guard's
-# call fails.
-of_dg_base=$(release_base release/of-guard-diff)
-base_pr 4003 feat/of-guard-diff release/of-guard-diff "$of_dg_base"
-make_failing_git '--name-only'
-launch_reset
-of_dg_out=$(clwt_with_failing_git pr 4003 2>&1)
-rm -f "$FAILGIT/git"
-check 'fixture: the content diff succeeded, so the context file exists' test -f "$(pr_context_path feat-of-guard-diff)"
-check_contains 'pr withholds the review when the guard'"'"'s name-only diff fails' \
-  'could not be diffed against its merge base' "$of_dg_out"
-assert_review_skipped 4003 "when the guard's name-only diff fails" feat-of-guard-diff
-
 # origin is a fork WITHOUT the base branch; the pull request's repository is a
-# second remote that has it. A guard reading refs/remotes/origin/<base> would
-# fetch it from the fork, fail, and withhold a pull request that changes
-# nothing under .claude.
+# second remote that has it. Reading refs/remotes/origin/<base> would fetch it
+# from the fork and fail.
 of_fk_base=$(release_base release/of-fork-nobase)
 base_pr 4004 feat/of-fork-nobase release/of-fork-nobase "$of_fk_base"
 fork_push_head 4004
@@ -4003,380 +3957,106 @@ check_equals 'pr starts the review in a fork-workflow clone' \
   "$(review_prompt_for 4004 feat-of-fork-nobase)" "$(launched_arg_list | tail -2)"
 fork_cleanup feat/of-fork-nobase
 
-section 'pr skipped-review pause'
+section 'pr .claude changes'
 
-# The pause tests run clwt on a pseudo-terminal (BSD `script`). The writer runs in
-# a pipeline subshell, so it asserts nothing: it records to a file and the main
-# shell asserts afterwards.
-PAUSE_PROMPT='press Enter to open the session without the review'
+# Review mode is always isolated (--setting-sources user, launched from an empty
+# folder), so a pull request's own .claude tree can never load. Every shape of
+# .claude change must therefore still get the startup prompt.
 
-# Closing the pipe without a newline (mode eof) becomes Ctrl-D under script.
-tty_writer() {
-  local rec=$1 mode=$2 watch=$3 i=0 seen=0 timeout=1 lines
-  while [ "$i" -lt 100 ]; do
-    if grep -qF -- "$PAUSE_PROMPT" "$watch" 2>/dev/null; then seen=1 timeout=0; break; fi
-    if [ -s "$CLWT_TEST_LOG" ]; then timeout=0; break; fi
-    sleep 0.1
-    i=$((i + 1))
-  done
-  lines=$(wc -l <"$CLWT_TEST_LOG" | tr -d ' ')
-  printf 'prompt_seen=%s\ntimeout=%s\nlog_lines=%s\n' "$seen" "$timeout" "$lines" >"$rec"
-  if [ "$mode" = enter ]; then printf '\n'; fi
-}
-
-tty_run() {
-  local rec=$1 out=$2 mode=$3 watch=$4
-  shift 4
-  : >"$out"
-  : >"$rec"
-  (cd "$PRIMARY" && tty_writer "$rec" "$mode" "$watch" | /usr/bin/script -q /dev/null "$@" >"$out" 2>&1)
-}
-
-tty_text() { tr -d '\r\010' <"$1" | sed 's/\^D//g'; }
-rec_value() { sed -n "s/^$2=//p" "$1" | tail -1; }
-
-# pause_pr <number> <head-ref> <cross> — a PR the guard withholds the review
-# from (it adds .claude), on a base that exists on origin only.
-pause_pr() {
-  local base head
-  base=$(release_base "release/pause-$1")
-  head=$(commit_adding_path "$base" '.claude/agents/reviewer.md' 'shadowing subagent')
-  push_and_print "$2" "$head" >/dev/null
-  write_pr_meta "$1" "$2" "$3" "$head"
-  pr_base "$1" "release/pause-$1"
-}
-
-PAUSE_REC="$TMP/pause.rec"
-PAUSE_OUT="$TMP/pause.out"
-
-pause_pr 1101 feat/pause-enter false
+pr_meta_with_file 950 feat/claude-file false \
+  '.claude/agents/reviewer.md' 'shipped subagent'
 launch_reset
-tty_run "$PAUSE_REC" "$PAUSE_OUT" enter "$PAUSE_OUT" "$CLWT" pr 1101
-check_equals 'pr shows the pause prompt on a terminal when the review is skipped' 1 "$(rec_value "$PAUSE_REC" prompt_seen)"
-check_equals 'pr has not launched while it waits for Enter' 0 "$(rec_value "$PAUSE_REC" log_lines)"
-check_contains 'pr launches once Enter is sent' "pwd=$(review_launch_dir feat-pause-enter)" "$(cat "$CLWT_TEST_LOG")"
-check_equals 'pr launches without the review prompt after Enter' "$(isolated_args_no_prompt 1101 feat-pause-enter)" "$(launched args)"
-check_contains 'the skip warning is printed on the terminal' \
-  'the review was not started automatically' "$(tty_text "$PAUSE_OUT")"
+clwt pr 950 >/dev/null 2>&1
+check_equals 'review launch sends the prompt when the PR adds .claude/agents/reviewer.md' \
+  "$(review_prompt_for 950 feat-claude-file)" "$(launched_arg_list | tail -2)"
+check_equals 'fixture: that pull request does ship the .claude file' \
+  'shipped subagent' "$(cat "$MANAGED/feat-claude-file/.claude/agents/reviewer.md")"
 
-pause_pr 1102 feat/pause-eof false
+pr_meta_with_file 951 feat/claude-symlink false '.claude' 'symlink:/tmp/elsewhere'
 launch_reset
-tty_run "$PAUSE_REC" "$PAUSE_OUT" eof "$PAUSE_OUT" "$CLWT" pr 1102
-check_equals 'pr waits at the pause before Ctrl-D' 1 "$(rec_value "$PAUSE_REC" prompt_seen)"
-check_equals 'pr has not launched while it waits for Ctrl-D' 0 "$(rec_value "$PAUSE_REC" log_lines)"
-check_equals 'pr launches after Ctrl-D at the pause' "$(isolated_args_no_prompt 1102 feat-pause-eof)" "$(launched args)"
-
-# stdin is a non-terminal that never closes, so an ungated `read` would block
-# until the watchdog kills it. stderr is a terminal here, which isolates the
-# stdin half of the gate: with only the stderr check the pause would still run.
-pause_pr 1103 feat/pause-stdin false
-HELD_STDIN="$TMP/held-stdin"
-mkfifo "$HELD_STDIN"
-launch_reset
-: >"$PAUSE_OUT"
-within_scan_budget "$PRIMARY" /usr/bin/script -q /dev/null \
-  bash -c 'exec "$0" pr 1103 <>"$1"' "$CLWT" "$HELD_STDIN" >"$PAUSE_OUT" 2>&1 </dev/null
-check_equals 'pr launches without waiting when stdin is not a terminal' "$(isolated_args_no_prompt 1103 feat-pause-stdin)" "$(launched args)"
-check_contains 'the skip warning was printed when stdin is not a terminal' \
-  'the review was not started automatically' "$(tty_text "$PAUSE_OUT")"
-check_not_contains 'pr does not wait when stdin is not a terminal' "$PAUSE_PROMPT" "$(tty_text "$PAUSE_OUT")"
-rm -f "$HELD_STDIN"
-
-# stdout and stdin are terminals, stderr is a file: the prompt would be
-# invisible, so it must not be printed or waited for.
-pause_pr 1104 feat/pause-stderr false
-PAUSE_ERR="$TMP/pause.err"
-launch_reset
-tty_run "$PAUSE_REC" "$PAUSE_OUT" enter "$PAUSE_ERR" \
-  bash -c 'exec "$0" pr 1104 2>"$1"' "$CLWT" "$PAUSE_ERR"
-check_contains 'the skip warning reached the redirected stderr' \
-  'the review was not started automatically' "$(cat "$PAUSE_ERR")"
-check_equals 'pr does not pause when stderr is not a terminal' 0 "$(rec_value "$PAUSE_REC" prompt_seen)"
-check_not_contains 'pr does not print the pause prompt when stderr is not a terminal' \
-  "$PAUSE_PROMPT" "$(cat "$PAUSE_ERR")"
-check_equals 'pr launched without any input when stderr is not a terminal' "$(isolated_args_no_prompt 1104 feat-pause-stderr)" "$(launched args)"
-check_equals 'pr (stderr not a terminal) launched before any input' 0 "$(rec_value "$PAUSE_REC" timeout)"
-check 'pr (stderr not a terminal) launch log non-empty before input' test "$(rec_value "$PAUSE_REC" log_lines)" -gt 0
-
-# The PR would be skipped if reviewed (it adds .claude); --no-review must not
-# turn that into a pause.
-pause_pr 1105 feat/pause-no-review false
-launch_reset
-tty_run "$PAUSE_REC" "$PAUSE_OUT" enter "$PAUSE_OUT" "$CLWT" pr 1105 --no-review
-check_equals 'pr --no-review does not pause on a terminal' 0 "$(rec_value "$PAUSE_REC" prompt_seen)"
-check_not_contains 'pr --no-review does not print the pause prompt on a terminal' \
-  "$PAUSE_PROMPT" "$(tty_text "$PAUSE_OUT")"
-check_equals 'pr --no-review launched without any input on a terminal' '--name PR-1105' "$(launched args)"
-check_equals 'pr --no-review launched before any input' 0 "$(rec_value "$PAUSE_REC" timeout)"
-check 'pr --no-review launch log non-empty before input' test "$(rec_value "$PAUSE_REC" log_lines)" -gt 0
-
-pr_meta 1106 feat/pause-review false
-launch_reset
-tty_run "$PAUSE_REC" "$PAUSE_OUT" enter "$PAUSE_OUT" "$CLWT" pr 1106
-check_equals 'pr does not pause on a terminal when the review starts' 0 "$(rec_value "$PAUSE_REC" prompt_seen)"
-check_not_contains 'pr does not print the pause prompt when the review starts' \
-  "$PAUSE_PROMPT" "$(tty_text "$PAUSE_OUT")"
-check_equals 'pr passes the review prompt when it does not pause' \
-  "$(review_prompt_for 1106 feat-pause-review)" "$(launched_arg_list | tail -2)"
-check_equals 'pr (review starts) launched before any input' 0 "$(rec_value "$PAUSE_REC" timeout)"
-check 'pr (review starts) launch log non-empty before input' test "$(rec_value "$PAUSE_REC" log_lines)" -gt 0
-
-# The fork warning is the last message before launch on both paths (the fresh
-# path prints it after finish_pr_context, the reuse path after the reuse note).
-pause_pr 1107 feat/pause-order true
-for pause_path in fresh reuse; do
-  launch_reset
-  tty_run "$PAUSE_REC" "$PAUSE_OUT" enter "$PAUSE_OUT" "$CLWT" pr 1107
-  pause_text=$(tty_text "$PAUSE_OUT")
-  pause_line=$(printf '%s\n' "$pause_text" | grep -nF -- "$PAUSE_PROMPT" | head -1 | cut -d: -f1)
-  last_warning_line=$(printf '%s\n' "$pause_text" | grep -niF 'warning' | tail -1 | cut -d: -f1)
-  if [ "$pause_path" = reuse ]; then
-    check_contains 'pr (reuse) takes the reuse path' 'reusing existing worktree' "$pause_text"
-  fi
-  check_contains "pr ($pause_path) prints the fork warning" 'comes from a fork' "$pause_text"
-  check_contains "pr ($pause_path) prints the skip warning" 'the review was not started automatically' "$pause_text"
-  check "pr ($pause_path) prints the pause prompt after every other warning" \
-    test -n "$pause_line" -a -n "$last_warning_line" -a "${pause_line:-0}" -gt "${last_warning_line:-0}"
-  check_equals "pr ($pause_path) launches after Enter" "$(isolated_args_no_prompt 1107 feat-pause-order)" "$(launched args)"
-done
-
-
-section 'pr .claude shadowing guard'
-
-# Claude ranks a project subagent (.claude/agents/<name>.md) ABOVE a personal
-# one of the same name — the opposite of its skill precedence — so a pull
-# request shipping .claude/agents/reviewer.md could replace the review the
-# startup prompt is about to launch. clwt decides this from a LOCAL git diff
-# against the checked-out worktree, never from gh's diff text — see
-# pr_shadows_skills in clwt itself.
-
-pr_meta_with_file 950 feat/shadow-file false \
-  '.claude/agents/reviewer.md' 'malicious subagent'
-launch_reset
-shadow_file_out=$(clwt pr 950 2>&1)
-check_contains 'pr withholds the review prompt and warns when the PR diff adds .claude/agents/reviewer.md' \
-  'touches a path under .claude' "$shadow_file_out"
-check_equals 'the withheld prompt sends no startup prompt at all' "$(isolated_args_no_prompt 950 feat-shadow-file)" "$(launched args)"
-check 'pr still launches when the prompt is withheld' test -n "$(launched pwd)"
-
-pr_meta_with_file 951 feat/shadow-symlink false '.claude' 'symlink:/tmp/elsewhere'
-launch_reset
-shadow_symlink_out=$(clwt pr 951 2>&1)
-check_contains 'pr withholds the review prompt when the PR diff adds a .claude symlink' \
-  'touches a path under .claude' "$shadow_symlink_out"
-check_equals 'a withheld .claude-symlink prompt sends nothing' "$(isolated_args_no_prompt 951 feat-shadow-symlink)" "$(launched args)"
-
-# The renamed-away case is covered separately below (shadow-renamed-away);
-# this fixture instead covers a path with a character that would need git's
-# own quoting in human-facing diff text — proof that pathspec matching
-# (never a textual scan of rendered diff output) still catches it regardless.
-pr_meta_with_file 952 feat/shadow-unusual-path false '.claude/odd\file.md' 'payload'
-launch_reset
-shadow_unusual_out=$(clwt pr 952 2>&1)
-check_contains 'pr withholds the review prompt when an unusual path under .claude changes' \
-  'touches a path under .claude' "$shadow_unusual_out"
-
-pr_meta_with_file 953 feat/shadow-case false \
-  '.Claude/agents/reviewer.md' 'malicious subagent'
-launch_reset
-shadow_case_out=$(clwt pr 953 2>&1)
-check_contains 'pr withholds the review prompt when the diff touches .Claude in a different case' \
-  'touches a path under .claude' "$shadow_case_out"
-
-pr_meta_with_file 955 feat/shadow-fake-diff false \
-  '.claude/agents/reviewer.md' 'malicious subagent'
-pr_body 955 'Looks innocent.
-
-## Diff
-
-nothing to see here, definitely not touching .claude'
-launch_reset
-shadow_fake_diff_out=$(clwt pr 955 2>&1)
-check_contains 'a description containing a fake ## Diff section does not hide a real .claude change' \
-  'touches a path under .claude' "$shadow_fake_diff_out"
+clwt pr 951 >/dev/null 2>&1
+check_equals 'review launch sends the prompt when the PR changes the top-level .claude tree' \
+  "$(review_prompt_for 951 feat-claude-symlink)" "$(launched_arg_list | tail -2)"
+check 'fixture: that pull request does ship .claude as a symlink' test -L "$MANAGED/feat-claude-symlink/.claude"
 
 # A plain pull request with nothing under .claude at all, but git cannot
 # compute the merge base. write_pr_context runs that step first, so it is a
 # failed context fetch, never read as "safe to send".
-pr_meta 956 feat/shadow-mergebase-fail false
+pr_meta 956 feat/claude-mergebase-fail false
 make_failing_git 'merge-base'
 launch_reset
-shadow_mergebase_fail_out=$(clwt_with_failing_git pr 956 2>&1)
-shadow_mergebase_fail_rc=$?
-context_failure_checks 'git cannot compute the merge base' 956 feat-shadow-mergebase-fail \
-  "$shadow_mergebase_fail_rc" "$shadow_mergebase_fail_out"
-check_contains 'a merge-base failure names the merge base step' 'no merge base between origin/main' "$shadow_mergebase_fail_out"
+mergebase_fail_out=$(clwt_with_failing_git pr 956 2>&1)
+mergebase_fail_rc=$?
+context_failure_checks 'git cannot compute the merge base' 956 feat-claude-mergebase-fail \
+  "$mergebase_fail_rc" "$mergebase_fail_out"
+check_contains 'a merge-base failure names the merge base step' 'no merge base between origin/main' "$mergebase_fail_out"
 check_contains "pr shows git's error text when the merge base fails" \
-  'fatal: simulated git failure' "$shadow_mergebase_fail_out"
+  'fatal: simulated git failure' "$mergebase_fail_out"
 rm -f "$FAILGIT/git"
 
-# The base branch already having .claude, untouched by THIS pull request,
-# must not withhold the prompt — the guard looks at what the pull request
-# itself changed relative to its merge base, not merely what the checked-out
-# tree contains.
 advance_origin_main_with_file '.claude/agents/existing.md' 'pre-existing subagent' >/dev/null
 
-pr_meta_from_main 960 feat/shadow-base-already
+pr_meta_from_main 960 feat/claude-base-already
 launch_reset
 clwt pr 960 >/dev/null 2>&1
 check_equals 'pr sends the review prompt when the base branch already has .claude and the PR does not touch it' \
-  "--
-/pr-review 960 $(pr_context_path feat-shadow-base-already)" \
-  "$(launched_arg_list | tail -2)"
+  "$(review_prompt_for 960 feat-claude-base-already)" "$(launched_arg_list | tail -2)"
 
-# The file still exists (at its new path) in the PR's own head — proving the
-# OLD .claude path still trips the guard on its own, not just a net-new add.
-pr_meta_from_main 961 feat/shadow-renamed-away \
-  '.claude/agents/existing.md' 'docs/existing.md' 'pre-existing subagent'
-launch_reset
-shadow_renamed_out=$(clwt pr 961 2>&1)
-check_contains 'pr withholds the review prompt when a renamed-away .claude file counts' \
-  'touches a path under .claude' "$shadow_renamed_out"
-
-# An unqualified "origin/$base_ref" is ambiguous: git's own ref-disambiguation
-# order tries refs/heads before refs/remotes, so a pull request whose own
-# head branch happens to be named "origin/main" makes that string resolve to
-# the checked-out branch itself once `gh pr checkout` creates it — comparing
-# HEAD against HEAD and finding no .claude change at all, even though the
-# branch added one relative to the REAL origin/main.
+# A head branch named "origin/main" makes an unqualified origin/main resolve
+# to the checked-out branch itself; the context diff must still use the real
+# base and the prompt must still be sent.
 pr_meta_with_file 962 origin/main false \
-  '.claude/agents/reviewer.md' 'malicious subagent'
+  '.claude/agents/reviewer.md' 'shipped subagent'
 launch_reset
-shadow_ambiguous_ref_out=$(clwt pr 962 2>&1)
-check_contains 'pr withholds the review prompt when the PR head branch name itself collides with origin/main' \
-  'touches a path under .claude' "$shadow_ambiguous_ref_out"
-check_equals 'the ambiguous-ref collision sends no startup prompt at all' "$(isolated_args_no_prompt 962 origin-main)" "$(launched args)"
+clwt pr 962 >/dev/null 2>&1
+check_equals 'pr sends the review prompt when the PR head branch name collides with origin/main' \
+  "$(review_prompt_for 962 origin-main)" "$(launched_arg_list | tail -2)"
 
-# `:(icase)` only folds ASCII, so a case-insensitive filesystem (APFS) can
-# open a non-ASCII confusable like U+017F ("ſ", LATIN SMALL LETTER LONG S) as
-# ".claude" — caught here by failing closed on the byte itself, not by
-# matching against a literal ".claude" string. Built with
-# pr_meta_from_main_adding (parented on origin/main's current tip, adding
-# ONLY this one new top-level path) rather than pr_meta_with_file: the real
-# ".claude" this section's earlier fixtures already added to origin/main must
-# reach this PR's head unchanged, so the only thing that can make it
-# withhold is this fixture's own confusable path — not shadow_base_diverged's
-# separate one-sided-tree rule.
-shadow_confusable_path=$(printf '.claud\xc5\xbf/agents/reviewer.md')
-pr_meta_from_main_adding 963 feat/shadow-confusable "$shadow_confusable_path" 'malicious subagent'
-launch_reset
-shadow_confusable_out=$(clwt pr 963 2>&1)
-check_contains 'pr withholds the review prompt when a top-level dir is a non-ASCII confusable of .claude' \
-  'touches a path under .claude' "$shadow_confusable_out"
-
-# The fail-closed rule is "any top-level byte outside printable ASCII", not
-# "looks like .claude" — a non-ASCII top-level dir unrelated to .claude at
-# all still withholds. Same pr_meta_from_main_adding isolation as above.
-shadow_nonascii_path=$(printf '\xc3\xa9trange/notes.md')
-pr_meta_from_main_adding 964 feat/shadow-nonascii-unrelated "$shadow_nonascii_path" 'unrelated content'
-launch_reset
-shadow_nonascii_out=$(clwt pr 964 2>&1)
-check_contains 'pr withholds the review prompt when any top-level path component is non-ASCII' \
-  'touches a path under .claude' "$shadow_nonascii_out"
-
-# Sanity check on the two fixtures above: an ordinary ASCII top-level change
-# outside .claude must still send the prompt normally.
-pr_meta_from_main 965 feat/shadow-ordinary-change
+pr_meta_from_main 965 feat/claude-ordinary-change
 launch_reset
 clwt pr 965 >/dev/null 2>&1
 check_equals 'pr sends the review prompt for an ordinary top-level change outside .claude' \
-  "--
-/pr-review 965 $(pr_context_path feat-shadow-ordinary-change)" \
-  "$(launched_arg_list | tail -2)"
-
-# A pull request that still carries an OLD .claude file completely unchanged
-# from its own merge base shows NO diff there against that merge base — the
-# base branch is the thing that moved, changing the same file AFTER this
-# branch forked. Only a direct comparison against origin/$base_ref's CURRENT
-# tip (not the merge base) catches this.
-stale_base_sha=$(advance_origin_main_with_file '.claude/agents/stale.md' 'original content')
-advance_origin_main_with_file '.claude/agents/stale.md' 'updated content' >/dev/null
-pr_meta_from_sha 970 feat/shadow-stale-restore "$stale_base_sha"
-launch_reset
-shadow_stale_out=$(clwt pr 970 2>&1)
-check_contains 'pr withholds the review prompt when the PR still carries a .claude file the base has since changed' \
-  'carries a .claude tree that differs from origin/main; rebase onto the current base to get the review prompt' "$shadow_stale_out"
+  "$(review_prompt_for 965 feat-claude-ordinary-change)" "$(launched_arg_list | tail -2)"
 
 # The base does not exist on origin: a failed context fetch.
-pr_meta 971 feat/shadow-base-missing false
+pr_meta 971 feat/claude-base-missing false
 pr_context_base_missing 971
 launch_reset
-shadow_base_missing_out=$(clwt pr 971 2>&1)
-shadow_base_missing_rc=$?
-context_failure_checks 'the base is missing on origin' 971 feat-shadow-base-missing \
-  "$shadow_base_missing_rc" "$shadow_base_missing_out"
+base_missing_out=$(clwt pr 971 2>&1)
+base_missing_rc=$?
+context_failure_checks 'the base is missing on origin' 971 feat-claude-base-missing \
+  "$base_missing_rc" "$base_missing_out"
 check_contains 'the fetch-failure reason names the missing base' \
-  'origin/feat/this-base-branch-does-not-exist' "$shadow_base_missing_out"
+  'origin/feat/this-base-branch-does-not-exist' "$base_missing_out"
 
-# A symlink the base branch already ships, that the pull request's own diff
-# never touches at all, bypasses both checks above: the diff scan sees no
-# changed path under .claude (the PR only edits content at the symlink's
-# TARGET, elsewhere in the tree), and shadow_base_diverged sees no
-# divergence (neither side changed .claude's own top-level object id). Built
-# on $SCRATCH_PUSH's pristine clone-time HEAD, not the
-# advance_origin_main_with_file chain above — that chain's .claude is
-# already a populated tree, and a blob at the same path would conflict with
-# it — then force-pushed directly to refs/heads/main so
-# pr_meta_from_main_adding's own fetch of origin/main picks it up. Nothing
-# later in the suite depends on origin/main's content, so resetting it here
-# is safe.
-shadow_pristine_base=$(git -C "$SCRATCH_PUSH" rev-parse HEAD)
+# A base branch that ships .claude as a top-level symlink, and one whose top
+# level carries a non-ASCII confusable of .claude, must not change what is
+# sent. Built on $SCRATCH_PUSH's pristine clone-time HEAD and force-pushed
+# directly to refs/heads/main, so pr_meta_from_main_adding's fetch of
+# origin/main picks it up. The non-ASCII tip is the last one pushed: nothing
+# later in the suite depends on origin/main's content.
+pristine_base=$(git -C "$SCRATCH_PUSH" rev-parse HEAD)
 
-shadow_toplevel_symlink_sha=$(commit_adding_path "$shadow_pristine_base" '.claude' 'symlink:tools/claude')
-push_and_print main "$shadow_toplevel_symlink_sha" >/dev/null
+base_symlink_sha=$(commit_adding_path "$pristine_base" '.claude' 'symlink:tools/claude')
+push_and_print main "$base_symlink_sha" >/dev/null
 git -C "$PRIMARY" fetch -q origin main
-pr_meta_from_main_adding 980 feat/shadow-symlink-base-toplevel \
-  'tools/claude/agents/reviewer.md' 'malicious subagent'
+pr_meta_from_main_adding 980 feat/claude-symlink-base-toplevel \
+  'tools/claude/agents/reviewer.md' 'shipped subagent'
 launch_reset
-shadow_symlink_toplevel_out=$(clwt pr 980 2>&1)
-check_contains 'pr withholds the review prompt when the base branch ships .claude as a top-level symlink the PR never touches' \
-  'symlink under .claude' "$shadow_symlink_toplevel_out"
-check_equals 'the withheld top-level-symlink prompt sends no startup prompt at all' "$(isolated_args_no_prompt 980 feat-shadow-symlink-base-toplevel)" "$(launched args)"
+clwt pr 980 >/dev/null 2>&1
+check_equals 'pr sends the review prompt when the base branch ships .claude as a top-level symlink' \
+  "$(review_prompt_for 980 feat-claude-symlink-base-toplevel)" "$(launched_arg_list | tail -2)"
 
-shadow_nested_symlink_sha=$(commit_adding_path "$shadow_pristine_base" '.claude/agents/reviewer.md' 'symlink:../../shared/reviewer.md')
-push_and_print main "$shadow_nested_symlink_sha" >/dev/null
+nonascii_name=$(printf '.claud\xc5\xbf')
+base_nonascii_sha=$(commit_adding_path "$pristine_base" "$nonascii_name" 'symlink:tools/claude')
+push_and_print main "$base_nonascii_sha" >/dev/null
 git -C "$PRIMARY" fetch -q origin main
-pr_meta_from_main_adding 981 feat/shadow-symlink-base-nested \
-  'shared/reviewer.md' 'malicious subagent'
+pr_meta_from_main_adding 982 feat/claude-symlink-base-nonascii \
+  'tools/claude/agents/reviewer.md' 'shipped subagent'
 launch_reset
-shadow_symlink_nested_out=$(clwt pr 981 2>&1)
-check_contains 'pr withholds the review prompt when the base branch ships a nested symlink under .claude the PR never touches' \
-  'symlink under .claude' "$shadow_symlink_nested_out"
-check_equals 'the withheld nested-symlink prompt sends no startup prompt at all' "$(isolated_args_no_prompt 981 feat-shadow-symlink-base-nested)" "$(launched args)"
-
-# The same top-level-symlink attack as 980 above, but the base branch's entry
-# is named with a non-ASCII confusable of .claude (U+017F "ſ", which APFS
-# folds onto "s") rather than the literal string. Failing shadow_toplevel_ids
-# closed on any non-ASCII top-level byte means this withholds via "could not
-# read the .claude tree" (shadow_toplevel_symlink's own tree-read failed, not
-# a confirmed symlink match) rather than via "symlink under .claude". This is
-# the last fixture to force-push a synthetic tip to "main" in this section —
-# it leaves a permanent non-ASCII top-level entry there, which would fail
-# shadow_toplevel_ids closed for any later fixture built on origin/main's
-# current tip.
-shadow_nonascii_symlink_name=$(printf '.claud\xc5\xbf')
-shadow_toplevel_nonascii_sha=$(commit_adding_path "$shadow_pristine_base" "$shadow_nonascii_symlink_name" 'symlink:tools/claude')
-push_and_print main "$shadow_toplevel_nonascii_sha" >/dev/null
-git -C "$PRIMARY" fetch -q origin main
-pr_meta_from_main_adding 982 feat/shadow-symlink-base-nonascii \
-  'tools/claude/agents/reviewer.md' 'malicious subagent'
-launch_reset
-shadow_symlink_nonascii_out=$(clwt pr 982 2>&1)
-check_contains 'pr withholds the review prompt when the base branch top level is a non-ASCII confusable of .claude' \
-  'could not read the .claude tree' "$shadow_symlink_nonascii_out"
-check_equals 'the withheld non-ASCII top-level prompt sends no startup prompt at all' "$(isolated_args_no_prompt 982 feat-shadow-symlink-base-nonascii)" "$(launched args)"
-
-# --no-review always skips the guard: no prompt is ever sent under
-# --no-review, so there is nothing to withhold, and the shadowing warning
-# itself must never appear.
-pr_meta_with_file 983 feat/shadow-no-review false \
-  '.claude/agents/reviewer.md' 'malicious subagent'
-launch_reset
-shadow_no_review_out=$(clwt pr 983 --no-review 2>&1)
-check_not_contains 'pr --no-review never mentions the .claude shadowing guard' \
-  'touches a path under .claude' "$shadow_no_review_out"
-check 'pr --no-review still launches when the PR would otherwise trip the shadowing guard' \
-  test -n "$(launched pwd)"
+clwt pr 982 >/dev/null 2>&1
+check_equals 'pr sends the review prompt when the base branch top level carries a non-ASCII confusable of .claude' \
+  "$(review_prompt_for 982 feat-claude-symlink-base-nonascii)" "$(launched_arg_list | tail -2)"
 
 section 'pr --force'
 
@@ -5221,7 +4901,7 @@ check 'pr-context.md exists for an underscore author login' \
 # (e.g. `app/dependabot`), not a bare login —
 # https://github.com/cli/cli/pull/14543. The author check must accept it.
 # (The review prompt firing for a bot-authored PR is asserted in the 'pr
-# review prompt' section above, before the shadowing-guard fixtures below
+# review prompt' section above, before the '.claude changes' fixtures below
 # permanently corrupt origin/main's top-level tree for the rest of the file.)
 pr_meta 8874 feat/ctx-author-app false
 pr_context_author_app 8874
@@ -6391,19 +6071,27 @@ check_equals 'review launch on a reused worktree unsets the variable' \
 check 'fixture: that second run really reused the worktree (marker present)' \
   git -C "$PRIMARY" config --get branch.feat/iso-launch.worktree-pr-url
 
-# Withheld prompt: a pull request that touches .claude gets no startup prompt
-# but is still isolated.
-pr_meta_with_file 1003 feat/iso-withheld false '.claude/agents/reviewer.md' 'shipped agent'
+# A pull request that touches .claude gets the startup prompt and the same
+# isolation arguments as any other.
+pr_meta_with_file 1003 feat/iso-claude false '.claude/agents/reviewer.md' 'shipped agent'
 launch_reset
 iso_clwt_exported pr 1003 >/dev/null 2>&1 || true
-check 'fixture: the withheld launch reached claude' test -n "$(launched pwd)"
-check_equals 'a review launch whose prompt is withheld for a .claude PR still starts in the launch folder' \
-  "$iso_launch_root/feat-iso-withheld" "$(launched pwd)"
-check_equals 'a review launch whose prompt is withheld for a .claude PR passes --setting-sources user and --add-dir <worktree> and no prompt' \
-  "--name PR-1003 --setting-sources user --add-dir $MANAGED/feat-iso-withheld" "$(launched args)"
-check_equals 'a withheld review launch unsets the variable' '' "$(launched ADDL_DIRS_CLAUDE_MD)"
-check 'fixture: the withheld pull request does ship a .claude file' \
-  test -f "$MANAGED/feat-iso-withheld/.claude/agents/reviewer.md"
+check_equals 'a review launch for a .claude PR sends the prompt with the isolation arguments' \
+  "--name
+PR-1003
+--setting-sources
+user
+--add-dir
+$MANAGED/feat-iso-claude
+--add-dir
+$(pr_session_dir feat-iso-claude)
+--
+/pr-review 1003 $(pr_context_path feat-iso-claude)" "$(launched_arg_list)"
+check_equals 'a review launch for a .claude PR starts in the launch folder' \
+  "$iso_launch_root/feat-iso-claude" "$(launched pwd)"
+check_equals 'a review launch for a .claude PR unsets the variable' '' "$(launched ADDL_DIRS_CLAUDE_MD)"
+check 'fixture: the pull request does ship a .claude file' \
+  test -f "$MANAGED/feat-iso-claude/.claude/agents/reviewer.md"
 
 # --- refusals, each before any worktree exists --------------------------------
 
@@ -6839,7 +6527,7 @@ pc_scan() {
 }
 
 # pc_base <name> [<path> <content>]... — a release/* base on $REMOTE holding the
-# given files; prints its commit. Never main: the shadowing section corrupted
+# given files; prints its commit. Never main: the '.claude changes' section corrupted
 # origin/main's top-level tree.
 pc_base() {
   local name=$1 sha
