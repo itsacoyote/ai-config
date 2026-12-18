@@ -1044,6 +1044,7 @@ ensure_launch_folder() {
 refuse_unsafe_launch_parent() {
   local parent="$managed_root/.clwt-launch" entry
   local fix="delete it, since .clwt-launch should hold only per-worktree folders"
+  # An unreadable directory globs to nothing, so check that it can be listed first.
   ls -A -- "$parent" >/dev/null || die "cannot list launch directory: $parent"
   # A glob, not parsed `ls` output: a newline in a name or forced colour
   # codes would otherwise name an entry that does not exist.
