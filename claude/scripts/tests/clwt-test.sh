@@ -83,8 +83,7 @@ section() {
 
 # ---------------------------------------------------------------- world setup
 
-# A run from a terminal must never block on a read: clwt pauses for Enter when it
-# skips a requested review. The pause tests give clwt a pty of their own.
+# A run from a terminal must never block on a read; stdin is closed for every test.
 exec </dev/null
 
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/clwt-test.XXXXXX")
@@ -1051,9 +1050,8 @@ push_pr_head_from_main_adding() {
 
 # push_pr_head_from_sha <branch> <parent-sha> — like push_pr_head_from_main,
 # but parented on an EXPLICIT commit rather than origin/main's current tip:
-# for a pull request that branched BEFORE the base advanced further (the
-# stale-restore fixture, where main's own later change must land only AFTER
-# this branch point). The PR commit itself only adds an unrelated marker
+# for base_pr, whose pull request branched BEFORE the base advanced further.
+# The PR commit itself only adds an unrelated marker
 # file; whatever <parent-sha> already carries under .claude reaches the
 # resulting head untouched.
 push_pr_head_from_sha() {
@@ -3361,13 +3359,16 @@ check_equals 'pr reusing its worktree still names the session PR-<number>' \
 launch_reset
 fork_out=$(clwt pr 202 2>&1)
 check 'pr checks out a fork pull request too' test -d "$MANAGED/feat-forked"
-if printf '%s\n' "$fork_out" | grep -qi 'fork'; then
-  ok 'pr warns before launching when the pull request head is a fork'
-else
-  not_ok 'pr warns before launching when the pull request head is a fork'
-fi
+# The warning text, not just 'fork': the worktree name feat-forked appears in
+# other notes and would match on its own.
+check_contains 'pr warns before launching when the pull request head is a fork' \
+  'comes from a fork' "$fork_out"
 check_equals 'pr still launches after warning about a fork' \
   "$(review_launch_dir feat-forked)" "$(launched pwd)"
+launch_reset
+fork_reuse_out=$(clwt pr 202 2>&1)
+check_contains 'fixture: the second fork launch took the reuse path' 'reusing existing worktree' "$fork_reuse_out"
+check_contains 'pr warns about a fork on the reuse path too' 'comes from a fork' "$fork_reuse_out"
 
 launch_reset
 clwt pr 101 --yolo --no-review >/dev/null 2>&1
@@ -3557,8 +3558,8 @@ check_equals 'pr fetches a base branch that exists on origin but not locally' \
 check_equals 'pr starts the review for a base branch that was missing locally' \
   "$(review_prompt_for 1001 feat-bf-missing)" "$(launched_arg_list | tail -2)"
 
-# the stale local ref has no .claude, origin's base has gained one. Without
-# the fetch, the PR (built on the new tip) looks like it adds .claude.
+# the stale local ref is behind origin's base. Without the fetch, the context
+# diff would use the stale base.
 bf_old=$(release_base release/stale)
 fetch_stale_tracking_ref release/stale
 bf_new=$(commit_adding_path "$bf_old" '.claude/agents/existing.md' 'pre-existing subagent')

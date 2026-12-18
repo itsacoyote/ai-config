@@ -101,6 +101,7 @@ repository (origin when it matches), then diffs from the merge base to the head
 commit. No matching remote, or a failed base fetch, merge base, or diff, is a
 context-fetch failure: it stops the launch, and under `--no-review` it only
 warns.
+
 Every launching subcommand passes --name to claude, naming the session: `pr <n>`
 and `open <n>` become `PR-<n>`; `new`/`branch`/`open <branch>` use the branch
 with slashes as dashes; `root` uses the primary checkout's current branch, also
