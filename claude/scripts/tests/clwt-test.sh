@@ -7041,6 +7041,17 @@ check_equals 'an empty default-branch answer is treated as a failed lookup' \
 
 (not captured: could not look up the default branch of owner/project)" "$(pc_scan "$(pr_context_path feat-pc-lookup-empty)" body | sed '$d')"
 
+# gh prints null for a repository with no default branch.
+repo_default_branch owner/project null
+pc_pr 1215 feat/pc-lookup-null release/pc-lookup "$pc_b11"
+pc_launch 1215
+check_equals 'fixture: the stub answers null for the default branch' 'null' \
+  "$("$BIN/gh" repo view github.com/owner/project --json defaultBranchRef --jq .defaultBranchRef.name)"
+check_equals 'a null default-branch answer is treated as a failed lookup' \
+  "$PC_STATEMENT
+
+(not captured: could not look up the default branch of owner/project)" "$(pc_scan "$(pr_context_path feat-pc-lookup-null)" body | sed '$d')"
+
 # --- fork workflow: the base is read from the PR's own repository ------------------
 pc_f_base=$(pc_base release/pc-fork-base CLAUDE.md 'upstream base claude')
 pc_pr 1209 feat/pc-fork-head release/pc-fork-base "$pc_f_base"
