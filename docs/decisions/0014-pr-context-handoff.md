@@ -8,6 +8,8 @@ Tracking: beads epic for branch `feat/query-start`
 
 Amended by: [ADR 0021](0021-clwt-local-pr-diff.md) — `clwt pr` fills `## Diff` from a local `git diff`, not `gh pr diff`.
 
+Amended by: [ADR 0020](0020-isolated-pr-review-launch.md) — `clwt pr` review mode starts in an isolated launch folder, writes the isolation header lines and a `## Project conventions (base branch)` section, and no longer holds back the review prompt for a `.claude` change.
+
 ## Context
 
 `clwt pr`, `cwt pr`, and `pwt pr` check a pull request out into a managed worktree and
@@ -51,7 +53,8 @@ cannot move into the shared `agents/skills/` library as-is (ADR 0010).
   so a pull request shipping `.claude/agents/pr-security.md` (or `qa-review`,
   `senior-review`, `pr-context`, `pr-tests`, `design-review`) could replace that pass of the
   auto-started review the same way. `clwt pr` runs the matching guard, scoped to the
-  top-level `.claude` directory instead of `.agents`/`.codex`.
+  top-level `.claude` directory instead of `.agents`/`.codex`. (ADR 0020 removed this guard from
+  `clwt pr` review mode.)
 - The portable skill's Codex and Pi paths differ at intake, QA, and posting. This fits
   ADR 0010's allowance for small capability differences: both paths are supported, and
   the method (intake → passes → severity table → curation gate → one review) is the same.
@@ -71,6 +74,11 @@ this order; readers find sections by these exact headings.
 - Head commit: <40-hex head commit ID>
 - Fork: <true|false>
 - Fetched: <UTC time, ISO 8601>
+- Config isolation: <on|off>
+- Launch folder: <absolute path>
+- Worktree: <absolute path>
+- Checkout: <at the PR head|not at the PR head>
+- Uncommitted changes: <yes|no>
 
 ## Description
 ## Linked issues
@@ -80,8 +88,13 @@ this order; readers find sections by these exact headings.
 ## Reviews
 ## Review comments
 ## Diff
+## Project conventions (base branch)
 ```
 
+- The last five header lines and the last section are written by `clwt pr` only; `cwt pr` and
+  `pwt pr` do not emit them (ADR 0020). `Launch folder` is present only when `Config
+  isolation` is `on`. The conventions section holds the base branch's root `CLAUDE.md` and
+  `AGENTS.md`, or `(none)`, or a `(not captured: ...)` note, and follows the fencing rule below.
 - Header values are validated identifiers only. The title and every other free-text
   field live inside a section, never in the header.
 - `Description` holds the `gh` JSON for title and body. The JSON sections (`Linked
@@ -120,6 +133,9 @@ this order; readers find sections by these exact headings.
   flood the first message.
 
 ## Addendum (2026-10-08)
+
+The bullets below describe `cwt pr`. For `clwt pr`, a failed base fetch stops the launch
+([ADR 0021](0021-clwt-local-pr-diff.md)) and there is no skip or pause ([ADR 0020](0020-isolated-pr-review-launch.md)).
 
 - `clwt pr` and `cwt pr` now fetch the pull request's base branch from origin before they
   decide whether to start the review, unless `--no-review`.

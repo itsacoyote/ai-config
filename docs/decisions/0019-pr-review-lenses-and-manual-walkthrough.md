@@ -8,6 +8,8 @@ Tracking: beads epic ai-config-c7f, branch `feat/pr-review-revamp`
 
 Amends: [ADR 0018](0018-one-reviewer-agent-single-pass-validate.md).
 
+Amended by: [ADR 0020](0020-isolated-pr-review-launch.md) — in an isolated `clwt pr` launch, a PR that changes `.claude/` is reviewed with every pass, and the walkthrough keeps its state under the session folder.
+
 ## Context
 
 ADR 0018 replaced the own-code review agents with one shell-less `reviewer` agent and lens
