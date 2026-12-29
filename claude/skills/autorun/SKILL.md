@@ -207,6 +207,10 @@ from the two gates. The walkthrough wait in `validate` is neither. Stop and surf
 - a task's review still has blocking findings after two fix passes (its findings are filed),
 - a required reviewer (plan or per-task) still could not review after one respawn, or cannot be
   spawned (Complete output paragraph of the gate rule),
+- a requirement is unclear and a read-only check does not answer it (the ask-first rule in the
+  user's `CLAUDE.md`),
+- a second opinion differs from yours on a point that changes a hard-to-reverse decision (the
+  second-opinion rule in the user's `CLAUDE.md`),
 - the implementer returns **BLOCKED**, or
 - an action hits a permission denial it can't proceed past.
 
