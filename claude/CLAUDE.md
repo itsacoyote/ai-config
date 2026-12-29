@@ -88,7 +88,7 @@ A solid wall of same-colored text makes me lose my place, so bias toward visual 
 
 ## Get a second opinion on decisions that are hard to reverse
 
-Before you present one of these decisions as settled, get a second opinion from a different model:
+Before you present one of these decisions as settled, or act on it, get a second opinion from a different model:
 
 - an architecture choice
 - a data model
