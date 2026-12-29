@@ -568,8 +568,7 @@ for the Claude workflow used by this repo.
 
 - **[`claude/CLAUDE.md`](claude/CLAUDE.md)** — personal preferences for Claude Code, linked
   as `~/.claude/CLAUDE.md`.
-- **[`agents/AGENTS.md`](agents/AGENTS.md)** — equivalent personal preferences expressed
-  for a generic coding agent, with a self-contained workflow and no required Claude-only
+- **[`agents/AGENTS.md`](agents/AGENTS.md)** — personal preferences for a generic coding agent, with a self-contained workflow and no required Claude-only
   tools, linked as `~/.codex/AGENTS.md`. See the
   [shared library guide](agents/README.md#personal-user-preferences).
 - **[`pi/AGENTS.md`](pi/AGENTS.md)** — the Pi personal global context, linked as
