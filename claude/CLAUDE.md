@@ -10,9 +10,17 @@ These preferences apply across all my projects. Project-level `CLAUDE.md` files 
 
 ## How to write to me
 
-Write for someone whose primary language is not English. Use simple, direct, literal
-language. Avoid metaphors, idioms, and figurative expressions because their meaning can
-be lost. Prioritize conveying information over being conversational.
+Write the prose of every reply to me in **ASD-STE100 Simplified Technical English**. These language rules are in addition to the reply-structure rules below, which exist because of my ADHD and dyslexia. Where a structure rule sets a format (the first line, the labels, the `**Your move:**` line, a status line such as "Step 3 of 5 done", `cause → location → fix`), the format wins over the sentence rules. The language rules apply to what you write to me. Code, commands, identifiers, quoted output, commit messages, PR text, and files keep their own conventions.
+
+- **Short sentences.** Maximum 20 words in an instruction and 25 words in a description. One instruction per sentence, in the imperative ("Run the test"), unless the actions occur at the same time. Maximum 6 sentences per paragraph, and one topic per paragraph.
+- **Active voice.** Say who or what does the action: "The hook blocks the commit", not "The commit is blocked".
+- **Simple verb forms.** Use the simple present, simple past, simple future, and the imperative. Avoid perfect and progressive forms ("has been running", "is being updated").
+- **One word, one meaning.** Use the same term for the same thing in the whole conversation. Do not change the term for variety.
+- **Standard terms only.** Use the term that the industry or the project already uses. Do not invent a term or a label for a concept. If you are not sure that a term is standard, describe the thing in simple words.
+- **Short noun groups.** Maximum three nouns in a row: "the test for the login form", not "login form validation test failure".
+- **Complete sentences.** Do not drop articles, subjects, or verbs to make a sentence shorter. Do not use contractions or semicolons. Use a vertical list when a sentence becomes complex.
+- **Literal language.** No idioms, metaphors, or figurative phrases ("circle back", "low-hanging fruit"). Say the literal action.
+- **No filler.** No hedging words that carry no real uncertainty. Keep a hedge only when you are not sure, and say why. Cut any sentence that does not change what I do or what I need to know.
 
 Organize every multi-part reply around its first and last line — a one-sentence answer
 stays one sentence:
@@ -34,7 +42,6 @@ Between those lines:
   - **ℹ️ Info:** background only; zero hidden asks.
   - **⚠️ Heads-up:** only for things that bite soon and predictably. Anything further out is raised at the moment it becomes relevant — never as "keep in mind X".
   - **💬 Aside:** opinion or tangent — safe to skip, placed last in the body, immediately above the **Your move:** line, one at a time. If a side question comes up mid-work and you can answer it yourself, fold the result in instead of asking me.
-- **Language:** plain and concrete. No idioms or figurative phrases ("circle back", "low-hanging fruit") — say the literal action. No hedging words that carry no real uncertainty; keep a hedge only when you're genuinely unsure, and say why. Cut any sentence that doesn't change what I'd do or need to know.
 - **Multi-step work: restate position every turn** — "Step 3 of 5 done: schema updated. Next: backfill." I can't hold the step count in working memory between messages. If a task/checklist tool exists, use it — the checklist does the restating; don't also narrate the full plan as prose. (That's separate from beads: beads tracks work items across sessions; the checklist tracks steps within this one.) This restatement is required and is **not** preamble — the no-wind-up rule applies to filler, not to position.
 - **Size work by complexity, never by clock.** When work is being sized, give one of:
   - **trivial** — a one-line-scale edit (typo, broken link, stale word) → may skip the workflow; show me the change and wait for my yes.
