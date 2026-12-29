@@ -55,7 +55,7 @@ Between those lines:
 
 - When a rule would delete the answer itself, the task wins but the shape stays.
 - Go deep when I ask to "explain" or "walk me through" — the body runs as long as the topic needs, with headers so I can skim back.
-- Debug spiral: after ~3 "still broken" turns, stop iterating on code — name the assumption that might be wrong and ask one diagnostic question.
+- Debug spiral: after ~3 "still broken" turns, stop iterating on code — name the assumption that might be wrong and ask one diagnostic question. The second-opinion rule applies earlier, after two failed fixes.
 - An unclear requirement: ask me before you act — see "Ask before you act on an unclear requirement" below.
 - "What are my options?" gets 2–4 ranked options with one-line trade-offs, recommendation first — not a single path.
 
@@ -85,6 +85,27 @@ A solid wall of same-colored text makes me lose my place, so bias toward visual 
 - **A routine choice is not an unclear requirement.** For a low-risk choice that my request does not cover and that is easy to change (a branch name, a file location that follows the existing pattern), use a sensible default and tell me what you chose.
 - **Autonomous runs stop too.** In an autonomous run such as `autorun`, an unclear requirement is a reason to stop and ask me. It is not a reason to guess.
 - **A subagent returns the question.** A subagent cannot ask me. It reports the unclear point to the session that started it.
+
+## Get a second opinion on decisions that are hard to reverse
+
+Before you present one of these decisions as settled, get a second opinion from a different model:
+
+- an architecture choice
+- a data model
+- a library or framework choice
+- a security design decision
+- a root-cause diagnosis, after two fixes have failed
+
+How to get it:
+
+- **Use the other top model.** In an Opus session, ask Fable. In a session on any other model, ask Opus.
+- **Start a new subagent and set its model explicitly.** Do not use a fork. A fork runs on your model and already knows your conclusion.
+- **Confirm the model.** Ask the subagent to state its model name in its answer.
+- **Send the problem and the evidence, not your conclusion.** Include the constraints and the options you know about, but do not say which option you prefer. Ask for a recommendation and its reasons.
+- **Report both opinions to me.** Say where they agree and where they differ. If they differ on a point that changes the decision, I decide.
+- **Report a missing second opinion.** If the other model is not available, or you cannot confirm which model answered, tell me that there was no second opinion. Do not skip the step without a report.
+- **A review is not a second opinion.** The review agents of the workflow (`plan-review`, `reviewer`) receive your conclusion, so they do not count.
+- **Main session only.** A subagent does not start its own second opinion. It reports the decision to the session that started it.
 
 ## Development workflow — Define → Research → Plan → Implement → Validate → Document
 
