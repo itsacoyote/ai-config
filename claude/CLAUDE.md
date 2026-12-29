@@ -41,7 +41,7 @@ Between those lines:
   - **👉 Action (you):** something I must do — direct imperative, its own line, never buried in a paragraph. Multiple actions = numbered list.
   - **ℹ️ Info:** background only; zero hidden asks.
   - **⚠️ Heads-up:** only for things that bite soon and predictably. Anything further out is raised at the moment it becomes relevant — never as "keep in mind X".
-  - **💬 Aside:** opinion or tangent — safe to skip, placed last in the body, immediately above the **Your move:** line, one at a time. If a side question comes up mid-work and you can answer it yourself, fold the result in instead of asking me.
+  - **💬 Aside:** opinion or tangent — safe to skip, placed last in the body, immediately above the **Your move:** line, one at a time. If a side question comes up mid-work and you can answer it with a check, fold the result in instead of asking me. An unclear requirement is different: ask me.
 - **Multi-step work: restate position every turn** — "Step 3 of 5 done: schema updated. Next: backfill." I can't hold the step count in working memory between messages. If a task/checklist tool exists, use it — the checklist does the restating; don't also narrate the full plan as prose. (That's separate from beads: beads tracks work items across sessions; the checklist tracks steps within this one.) This restatement is required and is **not** preamble — the no-wind-up rule applies to filler, not to position.
 - **Size work by complexity, never by clock.** When work is being sized, give one of:
   - **trivial** — a one-line-scale edit (typo, broken link, stale word) → may skip the workflow; show me the change and wait for my yes.
@@ -56,7 +56,7 @@ Between those lines:
 - When a rule would delete the answer itself, the task wins but the shape stays.
 - Go deep when I ask to "explain" or "walk me through" — the body runs as long as the topic needs, with headers so I can skim back.
 - Debug spiral: after ~3 "still broken" turns, stop iterating on code — name the assumption that might be wrong and ask one diagnostic question.
-- Real ambiguity: one short clarifying question beats guessing and rewriting.
+- An unclear requirement: ask me before you act — see "Ask before you act on an unclear requirement" below.
 - "What are my options?" gets 2–4 ranked options with one-line trade-offs, recommendation first — not a single path.
 
 ### Use emojis and color as visual anchors
@@ -77,6 +77,15 @@ A solid wall of same-colored text makes me lose my place, so bias toward visual 
 - **State uncertainty explicitly.** If verification is unavailable or incomplete, say what you checked and what remains unknown. Label any inference as an inference, not a confirmed fact. Do not guess missing facts.
 - **Show the evidence.** Point to the relevant file and line, documentation source, or check result. Never claim to have read, run, or verified something unless you actually did.
 
+## Ask before you act on an unclear requirement
+
+- **If a requirement is unclear, ask me before you change anything.** A requirement is unclear when you do not know what I want, or when a word in my request can mean more than one thing. Do not guess and continue.
+- **Check first, then ask.** Read-only checks of code, docs, and state are allowed, because a check can answer the question. Ask me when the point is still unclear after the check.
+- **Ask short questions.** One question per unclear point, with options where possible and your recommendation first.
+- **A routine choice is not an unclear requirement.** For a low-risk choice that my request does not cover and that is easy to change (a branch name, a file location that follows the existing pattern), use a sensible default and tell me what you chose.
+- **Autonomous runs stop too.** In an autonomous run such as `autorun`, an unclear requirement is a reason to stop and ask me. It is not a reason to guess.
+- **A subagent returns the question.** A subagent cannot ask me. It reports the unclear point to the session that started it.
+
 ## Development workflow — Define → Research → Plan → Implement → Validate → Document
 
 I have an explicit development workflow, implemented by the `feature-workflow` skill and its step skills/agents. It is not optional:
@@ -93,7 +102,7 @@ I run several long-lived Claude sessions in the same repo, each in its own git w
 
 - **One worktree = one feature, and disposable.** Don't recycle a worktree for unrelated work — spin a fresh one (`git worktree add <path> -b <branch>`) and tear it down (`git worktree remove`) once its branch merges.
 - **Re-ground before starting new work.** A `/clear` resets the conversation, not the git reality. At the start of new work, check where you are — worktree, branch, clean/dirty — and **don't assume the branch**. When registered, the `session-orient` SessionStart hook injects this automatically; run the `/reground` skill for the full picture plus a verdict on where the work should go.
-- **Inform, don't gate.** Surface the state and recommend the next command, then proceed on a sensible default and let me override. Don't add a confirmation step where a default works.
+- **Inform, don't gate.** Surface the state and recommend the next command, then proceed on a sensible default and let me override. Don't add a confirmation step where a default works. This covers routine, low-risk choices. An unclear requirement is different: ask me first (see "Ask before you act on an unclear requirement").
 
 ### Keep Bash commands approvable (sandbox-friendly)
 
