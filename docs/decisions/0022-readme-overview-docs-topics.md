@@ -1,4 +1,4 @@
-# 15. Keep the README an overview and move topic detail into docs/
+# 22. Keep the README an overview and move topic detail into docs/
 
 Date: 2026-10-09
 
