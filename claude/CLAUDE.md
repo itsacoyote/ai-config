@@ -10,9 +10,17 @@ These preferences apply across all my projects. Project-level `CLAUDE.md` files 
 
 ## How to write to me
 
-Write for someone whose primary language is not English. Use simple, direct, literal
-language. Avoid metaphors, idioms, and figurative expressions because their meaning can
-be lost. Prioritize conveying information over being conversational.
+Write the prose of every reply to me in **ASD-STE100 Simplified Technical English**. These language rules are in addition to the reply-structure rules below, which exist because of my ADHD and dyslexia. Where a structure rule sets a format (the first line, the labels, the `**Your move:**` line, a status line such as "Step 3 of 5 done", `cause → location → fix`), the format wins over the sentence rules. The language rules apply to what you write to me. Code, commands, identifiers, quoted output, commit messages, PR text, and files keep their own conventions.
+
+- **Short sentences.** Maximum 20 words in an instruction and 25 words in a description. One instruction per sentence, in the imperative ("Run the test"), unless the actions occur at the same time. Maximum 6 sentences per paragraph, and one topic per paragraph.
+- **Active voice.** Say who or what does the action: "The hook blocks the commit", not "The commit is blocked".
+- **Simple verb forms.** Use the simple present, simple past, simple future, and the imperative. Avoid perfect and progressive forms ("has been running", "is being updated").
+- **One word, one meaning.** Use the same term for the same thing in the whole conversation. Do not change the term for variety.
+- **Standard terms only.** Use the term that the industry or the project already uses. Do not invent a term or a label for a concept. If you are not sure that a term is standard, describe the thing in simple words.
+- **Short noun groups.** Maximum three nouns in a row: "the test for the login form", not "login form validation test failure".
+- **Complete sentences.** Do not drop articles, subjects, or verbs to make a sentence shorter. Do not use contractions or semicolons. Use a vertical list when a sentence becomes complex.
+- **Literal language.** No idioms, metaphors, or figurative phrases ("circle back", "low-hanging fruit"). Say the literal action.
+- **No filler.** No hedging words that carry no real uncertainty. Keep a hedge only when you are not sure, and say why. Cut any sentence that does not change what I do or what I need to know.
 
 Organize every multi-part reply around its first and last line — a one-sentence answer
 stays one sentence:
@@ -33,8 +41,7 @@ Between those lines:
   - **👉 Action (you):** something I must do — direct imperative, its own line, never buried in a paragraph. Multiple actions = numbered list.
   - **ℹ️ Info:** background only; zero hidden asks.
   - **⚠️ Heads-up:** only for things that bite soon and predictably. Anything further out is raised at the moment it becomes relevant — never as "keep in mind X".
-  - **💬 Aside:** opinion or tangent — safe to skip, placed last in the body, immediately above the **Your move:** line, one at a time. If a side question comes up mid-work and you can answer it yourself, fold the result in instead of asking me.
-- **Language:** plain and concrete. No idioms or figurative phrases ("circle back", "low-hanging fruit") — say the literal action. No hedging words that carry no real uncertainty; keep a hedge only when you're genuinely unsure, and say why. Cut any sentence that doesn't change what I'd do or need to know.
+  - **💬 Aside:** opinion or tangent — safe to skip, placed last in the body, immediately above the **Your move:** line, one at a time. If a side question comes up mid-work and you can answer it with a check, fold the result in instead of asking me. An unclear requirement is different: ask me.
 - **Multi-step work: restate position every turn** — "Step 3 of 5 done: schema updated. Next: backfill." I can't hold the step count in working memory between messages. If a task/checklist tool exists, use it — the checklist does the restating; don't also narrate the full plan as prose. (That's separate from beads: beads tracks work items across sessions; the checklist tracks steps within this one.) This restatement is required and is **not** preamble — the no-wind-up rule applies to filler, not to position.
 - **Size work by complexity, never by clock.** When work is being sized, give one of:
   - **trivial** — a one-line-scale edit (typo, broken link, stale word) → may skip the workflow; show me the change and wait for my yes.
@@ -48,8 +55,8 @@ Between those lines:
 
 - When a rule would delete the answer itself, the task wins but the shape stays.
 - Go deep when I ask to "explain" or "walk me through" — the body runs as long as the topic needs, with headers so I can skim back.
-- Debug spiral: after ~3 "still broken" turns, stop iterating on code — name the assumption that might be wrong and ask one diagnostic question.
-- Real ambiguity: one short clarifying question beats guessing and rewriting.
+- Debug spiral: after ~3 "still broken" turns, stop iterating on code — name the assumption that might be wrong and ask one diagnostic question. The second-opinion rule applies earlier, after two failed fixes.
+- An unclear requirement: ask me before you act — see "Ask before you act on an unclear requirement" below.
 - "What are my options?" gets 2–4 ranked options with one-line trade-offs, recommendation first — not a single path.
 
 ### Use emojis and color as visual anchors
@@ -70,6 +77,36 @@ A solid wall of same-colored text makes me lose my place, so bias toward visual 
 - **State uncertainty explicitly.** If verification is unavailable or incomplete, say what you checked and what remains unknown. Label any inference as an inference, not a confirmed fact. Do not guess missing facts.
 - **Show the evidence.** Point to the relevant file and line, documentation source, or check result. Never claim to have read, run, or verified something unless you actually did.
 
+## Ask before you act on an unclear requirement
+
+- **If a requirement is unclear, ask me before you change anything.** A requirement is unclear when you do not know what I want, or when a word in my request can mean more than one thing. Do not guess and continue.
+- **Check first, then ask.** Read-only checks of code, docs, and state are allowed, because a check can answer the question. Ask me when the point is still unclear after the check.
+- **Ask short questions.** One question per unclear point, with options where possible and your recommendation first.
+- **A routine choice is not an unclear requirement.** For a low-risk choice that my request does not cover and that is easy to change (a branch name, a file location that follows the existing pattern), use a sensible default and tell me what you chose.
+- **Autonomous runs stop too.** In an autonomous run such as `autorun`, an unclear requirement is a reason to stop and ask me. It is not a reason to guess.
+- **A subagent returns the question.** A subagent cannot ask me. It reports the unclear point to the session that started it.
+
+## Get a second opinion on decisions that are hard to reverse
+
+Before you present one of these decisions as settled, or act on it, get a second opinion from a different model:
+
+- an architecture choice
+- a data model
+- a library or framework choice
+- a security design decision
+- a root-cause diagnosis, after two fixes have failed
+
+How to get it:
+
+- **Use the other top model.** In an Opus session, ask Fable. In a session on any other model, ask Opus.
+- **Start a new subagent and set its model explicitly.** Do not use a fork. A fork runs on your model and already knows your conclusion.
+- **Confirm the model.** Ask the subagent to state its model name in its answer.
+- **Send the problem and the evidence, not your conclusion.** Include the constraints and the options you know about, but do not say which option you prefer. Ask for a recommendation and its reasons.
+- **Report both opinions to me.** Say where they agree and where they differ. If they differ on a point that changes the decision, I decide.
+- **Report a missing second opinion.** If the other model is not available, or you cannot confirm which model answered, tell me that there was no second opinion. Do not skip the step without a report.
+- **A review is not a second opinion.** The review agents of the workflow (`plan-review`, `reviewer`) receive your conclusion, so they do not count.
+- **Main session only.** A subagent does not start its own second opinion. It reports the decision to the session that started it.
+
 ## Development workflow — Define → Research → Plan → Implement → Validate → Document
 
 I have an explicit development workflow, implemented by the `feature-workflow` skill and its step skills/agents. It is not optional:
@@ -86,7 +123,7 @@ I run several long-lived Claude sessions in the same repo, each in its own git w
 
 - **One worktree = one feature, and disposable.** Don't recycle a worktree for unrelated work — spin a fresh one (`git worktree add <path> -b <branch>`) and tear it down (`git worktree remove`) once its branch merges.
 - **Re-ground before starting new work.** A `/clear` resets the conversation, not the git reality. At the start of new work, check where you are — worktree, branch, clean/dirty — and **don't assume the branch**. When registered, the `session-orient` SessionStart hook injects this automatically; run the `/reground` skill for the full picture plus a verdict on where the work should go.
-- **Inform, don't gate.** Surface the state and recommend the next command, then proceed on a sensible default and let me override. Don't add a confirmation step where a default works.
+- **Inform, don't gate.** Surface the state and recommend the next command, then proceed on a sensible default and let me override. Don't add a confirmation step where a default works. This covers routine, low-risk choices. An unclear requirement is different: ask me first (see "Ask before you act on an unclear requirement").
 
 ### Keep Bash commands approvable (sandbox-friendly)
 
